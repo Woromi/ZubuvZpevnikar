@@ -161,7 +161,7 @@ reading problems) and metadata the site provides but the parser misses (capo, me
 - [x] app: Songbooks page (list, settings, a tree with the songs outside sections at its root and the named sections below; a picker with Ctrl/Shift selection, Add/Remove and dragging onto the tree; drag to reorder within a section, into another section a song goes to its alphabetical place; Sort Alphabetically for the book or one section), sorting with `texlua songidx.lua`.
 - [x] app: export PDF / `.tex` / folder.
 - [x] **LaTeX only** (decided with the user 2026-11-16): the JSON books, the generator and the LaTeX/folder export are gone; the books are the repo's `songbooks/**.tex`.
-  - The Songbook tab edits the settings (`zub::bookfile::setSetting`), the sections and the songs; the LaTeX tab edits the whole file.
+  - The Contents tab edits the sections and the songs, the Settings tab the settings (`zub::bookfile::setSetting`; one Songbook tab until 2026-11-28); the LaTeX tab edits the whole file.
   - New Songbook… writes a .tex and a build.sh (`newBook`); Duplicate… copies a book under a new name (unlocked).
   - Lock/Unlock (`% zpevnikar: locked`) keeps released books from changing.
 - [x] **Song collections** (2026-11-17): every folder under `songs/` (Chords, Tin whistle, …) is read; the song list and the Add Songs picker have tabs per collection (All first, hidden with one collection, remembered); New Song asks the collection; a tinwhistle book's songs resolve.

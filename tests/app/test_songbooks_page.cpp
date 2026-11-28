@@ -223,6 +223,7 @@ TEST_CASE("Songbooks page: the LaTeX tab saves, reverts and keeps the unsaved te
     CHECK(A::latexModified(*w.page));
     CHECK(!A::canEdit(*w.page)); // the form waits for the LaTeX to be saved or reverted
     CHECK(!A::editPane(*w.page)->isEnabled());
+    CHECK(!A::settingsPane(*w.page)->isEnabled());
     A::saveLatex(*w.page);
     CHECK(has(slurp(big), "% raw\n"));
     CHECK(!A::latexModified(*w.page));
@@ -352,8 +353,10 @@ TEST_CASE("Songbooks page: the Overview says what keeps a book from printing", "
     w.page->showOverview();
     BookOverview* overview = A::overview(*w.page);
     REQUIRE(A::bookTabs(*w.page)->currentWidget() == static_cast<QWidget*>(overview));
-    CHECK(A::bookTabs(*w.page)->tabText(1) == "Overview");
-    CHECK(A::bookTabs(*w.page)->tabText(2) == "LaTeX");
+    CHECK(A::bookTabs(*w.page)->tabText(0) == "Contents");
+    CHECK(A::bookTabs(*w.page)->tabText(1) == "Settings");
+    CHECK(A::bookTabs(*w.page)->tabText(2) == "Overview");
+    CHECK(A::bookTabs(*w.page)->tabText(3) == "LaTeX");
 
     CHECK(childTexts(overviewRow(*w.page, "Not in the song library")) ==
           QStringList{"Gone/Missing"});

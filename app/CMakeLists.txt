@@ -30,6 +30,8 @@ qt_add_library(zpevnikar_app STATIC
     MainWindow.hpp
     EditorFont.hpp
     EditorFont.cpp
+    GoToSongDialog.hpp
+    GoToSongDialog.cpp
     KeyTips.hpp
     KeyTips.cpp
     ShortcutsDialog.hpp

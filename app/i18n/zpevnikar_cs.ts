@@ -324,6 +324,22 @@ Použijte vestavěný.</translation>
     </message>
 </context>
 <context>
+    <name>GoToSongDialog</name>
+    <message>
+        <source>Go to Song</source>
+        <translation>Přejít na píseň</translation>
+    </message>
+    <message>
+        <source>Title or artist</source>
+        <translation>Název nebo interpret</translation>
+    </message>
+    <message>
+        <source>%1 — %2</source>
+        <comment>song title — artist</comment>
+        <translation>%1 — %2</translation>
+    </message>
+</context>
+<context>
     <name>HomeData</name>
     <message>
         <source>not committed yet</source>
@@ -900,6 +916,14 @@ Použijte vestavěný.</translation>
     <message>
         <source>Song</source>
         <translation>Píseň</translation>
+    </message>
+    <message>
+        <source>&amp;Go to Song…</source>
+        <translation>&amp;Přejít na píseň…</translation>
+    </message>
+    <message>
+        <source>Open a song by typing a part of its title or artist</source>
+        <translation>Otevřít píseň napsáním části jejího názvu nebo interpreta</translation>
     </message>
     <message>
         <source>&amp;Open Song Library…</source>
@@ -3059,6 +3083,10 @@ Balíček zpěvníku: %3</translation>
         <source>Songs the last Scan Songs found something in (this session)</source>
         <translation>Písně, ve kterých poslední Projít písně něco našlo (v tomto sezení)</translation>
     </message>
+    <message>
+        <source>Default Columns</source>
+        <translation>Výchozí sloupce</translation>
+    </message>
 </context>
 <context>
     <name>SongPickerModel</name>
@@ -3642,10 +3670,6 @@ Přesto sestavit? Tyto příkazy poběží s vašimi oprávněními (lualatex -s
         <translation>Rok tábora</translation>
     </message>
     <message>
-        <source>Sections</source>
-        <translation>Sekce</translation>
-    </message>
-    <message>
         <source>Add Section</source>
         <translation>Přidat sekci</translation>
     </message>
@@ -3706,10 +3730,6 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
     <message>
         <source>Transpose to</source>
         <translation>Transponovat do</translation>
-    </message>
-    <message>
-        <source>The whole songbook file, for anything the Songbook tab has no setting for. Save writes it; until then the other edits wait.</source>
-        <translation>Celý soubor zpěvníku, pro vše, na co karta Zpěvník nemá nastavení. Uložit ho zapíše; do té doby ostatní úpravy čekají.</translation>
     </message>
     <message>
         <source>Revert</source>
@@ -3877,8 +3897,26 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
         <translation>Nelze přečíst %1</translation>
     </message>
     <message>
+        <source>Contents</source>
+        <comment>the songbook&apos;s sections and songs</comment>
+        <translation>Obsah</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <comment>the songbook&apos;s title, class, options</comment>
+        <translation>Nastavení</translation>
+    </message>
+    <message>
+        <source>The whole songbook file, for anything the Settings tab has no setting for. Save writes it; until then the other edits wait.</source>
+        <translation>Celý soubor zpěvníku, pro vše, co karta Nastavení nenabízí. Uložit ho zapíše; do té doby ostatní úpravy čekají.</translation>
+    </message>
+    <message>
         <source>No songbooks yet</source>
         <translation>Zatím žádné zpěvníky</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Soubor</translation>
     </message>
     <message>
         <source>Remove</source>
@@ -4002,6 +4040,10 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
         <translation>změna nastavení</translation>
     </message>
     <message>
+        <source>Not saved: the other tabs and Add Songs wait until it is saved or reverted.</source>
+        <translation>Neuloženo: ostatní karty a Přidat písně čekají, dokud se neuloží nebo nevrátí.</translation>
+    </message>
+    <message>
         <source>edit the LaTeX</source>
         <translation>úprava LaTeXu</translation>
     </message>
@@ -4092,10 +4134,6 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
     <message>
         <source>A released or printed songbook: lock it so that nothing changes it</source>
         <translation>Vydaný nebo vytištěný zpěvník: zamkněte ho, aby ho nic nezměnilo</translation>
-    </message>
-    <message>
-        <source>Songbook</source>
-        <translation>Zpěvník</translation>
     </message>
     <message>
         <source>LaTeX</source>
@@ -4209,10 +4247,6 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
     <message>
         <source> semitones</source>
         <translation> půltónů</translation>
-    </message>
-    <message>
-        <source>Not saved: the Songbook tab and Add Songs wait until it is saved or reverted.</source>
-        <translation>Neuloženo: karta Zpěvník a Přidat písně čekají, dokud se neuloží nebo nevrátí.</translation>
     </message>
     <message>
         <source>LaTeX ●</source>

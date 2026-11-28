@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QStringList>
 #include <QWidget>
 #include <filesystem>
 #include <string>
@@ -11,6 +12,7 @@ class CollectionTabs;
 class QComboBox;
 class QLineEdit;
 class QModelIndex;
+class QPoint;
 class QTableView;
 class QToolBar;
 class SongFilterProxy;
@@ -50,6 +52,11 @@ signals:
 private:
     void applyShow();
     void updateRecentChoice(); // enabled while the model knows the dates
+    // The optional columns (Language, Key, Tempo, …): shown as chosen in the settings
+    // (songList/columns, names), by default Key, Tabs and Labels; the header's context menu.
+    QStringList shownColumns() const;
+    void applyColumns();
+    void showColumnMenu(const QPoint& position);
 
     SongTableModel* model_;
     SongFilterProxy* proxy_;

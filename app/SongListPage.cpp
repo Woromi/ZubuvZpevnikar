@@ -15,6 +15,8 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QMenu>
+#include <QSettings>
 #include <QStandardItemModel>
 #include <QTableView>
 #include <QToolBar>
@@ -81,15 +83,24 @@ SongListPage::SongListPage(SongTableModel* model, SongFilterProxy* proxy, QWidge
     table_->setAlternatingRowColors(true);
     table_->verticalHeader()->hide();
     QHeaderView* columns = table_->horizontalHeader();
-    columns->setSectionResizeMode(SongTableModel::Title, QHeaderView::Stretch);
-    columns->setSectionResizeMode(SongTableModel::Artist, QHeaderView::Stretch);
-    columns->setSectionResizeMode(SongTableModel::Todo, QHeaderView::Stretch);
-    columns->setSectionResizeMode(SongTableModel::Changes, QHeaderView::Stretch);
-    columns->setSectionResizeMode(SongTableModel::Favourite, QHeaderView::ResizeToContents);
-    columns->setSectionResizeMode(SongTableModel::Tabs, QHeaderView::ResizeToContents);
+    // Title and Artist take the room; the short columns are as wide as their contents.
+    for (const int column : {SongTableModel::Title, SongTableModel::Artist, SongTableModel::Todo,
+                             SongTableModel::Changes})
+        columns->setSectionResizeMode(column, QHeaderView::Stretch);
+    for (const int column :
+         {SongTableModel::Favourite, SongTableModel::Language, SongTableModel::Key,
+          SongTableModel::Tempo, SongTableModel::Meter, SongTableModel::Capo, SongTableModel::Tabs})
+        columns->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+    columns->resizeSection(SongTableModel::Labels, 160);
     columns->setMinimumSectionSize(28);                     // the ★ and Tabs columns stay narrow
     table_->setColumnHidden(SongTableModel::Changes, true); // until Check Songs
     table_->setColumnHidden(SongTableModel::Added, true);   // until Recently added
+    // The optional columns: the ones the user chose (right-click on the header), by default those
+    // most songs have a value in.
+    columns->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(columns, &QWidget::customContextMenuRequested, this,
+            [this](const QPoint& position) { showColumnMenu(position); });
+    applyColumns();
     // Click the ★ to toggle the favourite; right-click for the labels.
     connect(table_, &QAbstractItemView::clicked, this, [this](const QModelIndex& index) {
         if (index.column() != SongTableModel::Favourite)
@@ -179,6 +190,81 @@ void SongListPage::selectSong(const std::filesystem::path& path) {
     table_->setFocus();
 }
 
+namespace {
+// The columns the user can show or hide, with the names the settings keep them under.
+struct OptionalColumn {
+    SongTableModel::Column column;
+    const char* name;
+    bool shownByDefault;
+};
+constexpr OptionalColumn kOptionalColumns[] = {
+    {SongTableModel::Language, "language", false}, {SongTableModel::Key, "key", true},
+    {SongTableModel::Tempo, "tempo", false},       {SongTableModel::Meter, "meter", false},
+    {SongTableModel::Capo, "capo", false},         {SongTableModel::Tabs, "tabs", true},
+    {SongTableModel::Labels, "labels", true},      {SongTableModel::Todo, "todo", false},
+};
+const auto columnsKey = QStringLiteral("songList/columns");
+
+QStringList defaultColumns() {
+    QStringList names;
+    for (const auto& optional : kOptionalColumns)
+        if (optional.shownByDefault)
+            names << QString::fromLatin1(optional.name);
+    return names;
+}
+} // namespace
+
+QStringList SongListPage::shownColumns() const {
+    return QSettings().value(columnsKey, defaultColumns()).toStringList();
+}
+
+void SongListPage::applyColumns() {
+    const QStringList shown = shownColumns();
+    for (const auto& optional : kOptionalColumns) {
+        bool visible = shown.contains(QString::fromLatin1(optional.name));
+        // "With TODOs" shows what the notes say, chosen or not.
+        if (optional.column == SongTableModel::Todo && show_->currentData().toInt() == Show::Todo)
+            visible = true;
+        table_->setColumnHidden(optional.column, !visible);
+    }
+    // Sorted by a column just hidden: by title, as the list starts.
+    if (QHeaderView* header = table_->horizontalHeader();
+        table_->isColumnHidden(header->sortIndicatorSection()))
+        table_->sortByColumn(SongTableModel::Title, Qt::AscendingOrder);
+}
+
+void SongListPage::showColumnMenu(const QPoint& position) {
+    QMenu menu(this);
+    const QStringList shown = shownColumns();
+    for (const auto& optional : kOptionalColumns) {
+        const QString name = QString::fromLatin1(optional.name);
+        QAction* action = menu.addAction(
+            model_->headerData(optional.column, Qt::Horizontal, Qt::DisplayRole).toString());
+        action->setCheckable(true);
+        action->setChecked(shown.contains(name));
+        // "With TODOs" shows the TODO column whatever is chosen.
+        if (optional.column == SongTableModel::Todo &&
+            show_->currentData().toInt() == Show::Todo) {
+            action->setChecked(true);
+            action->setEnabled(false);
+        }
+        connect(action, &QAction::toggled, this, [this, name](bool on) {
+            QStringList names = shownColumns();
+            names.removeAll(name);
+            if (on)
+                names << name;
+            QSettings().setValue(columnsKey, names);
+            applyColumns();
+        });
+    }
+    menu.addSeparator();
+    connect(menu.addAction(tr("Default Columns")), &QAction::triggered, this, [this] {
+        QSettings().remove(columnsKey);
+        applyColumns();
+    });
+    menu.exec(table_->horizontalHeader()->viewport()->mapToGlobal(position));
+}
+
 void SongListPage::updateRecentChoice() {
     auto* items = qobject_cast<QStandardItemModel*>(show_->model());
     const int index = show_->findData(Show::Recent);
@@ -218,4 +304,5 @@ void SongListPage::applyShow() {
     proxy_->setTabsOnly(show == Show::Tabs);
     proxy_->setTodoOnly(show == Show::Todo);
     proxy_->setChangesOnly(show == Show::Changes);
+    applyColumns(); // the TODO column while "With TODOs" is chosen
 }

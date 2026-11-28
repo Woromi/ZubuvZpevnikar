@@ -1,5 +1,7 @@
-// Small dialogs: the Make Smaller status line, Add to Songbooks' title and reject button.
+// Small dialogs: the Make Smaller status line, Add to Songbooks' title and reject button,
+// Keyboard Shortcuts' filter, Go to Song's list.
 #include "AddToBooksDialog.hpp"
+#include "GoToSongDialog.hpp"
 #include "ShortcutsDialog.hpp"
 #include "ShrinkDialog.hpp"
 #include "Support.hpp"
@@ -10,6 +12,7 @@
 #include <QListWidget>
 #include <QMenuBar>
 #include <QPushButton>
+#include <QTest>
 #include <QTreeWidget>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -89,4 +92,47 @@ TEST_CASE("Keyboard Shortcuts: the filter hides rows and headings without a matc
     CHECK(visible().isEmpty());
     filter->clear();
     CHECK(visible() == all);
+}
+
+TEST_CASE("Go to Song: every word in the title or artist; title starts first, then recent songs",
+          "[app][dialogs]") {
+    const std::vector<GoToSongEntry> songs{
+        {QStringLiteral("Ztracený ráj"), QStringLiteral("Hop Trop"), "/l/a"},
+        {QStringLiteral("Ráj"), QStringLiteral("Nedvědi"), "/l/b"},
+        {QStringLiteral("Starý ráj"), QStringLiteral("Hop Trop"), "/l/c"},
+        {QStringLiteral("Jolene"), QStringLiteral("Dolly Parton"), "/l/d"},
+        {QStringLiteral("Brajgl"), QStringLiteral("Někdo"), "/l/e"},
+    };
+    // Accents and case ignored; the title that starts with it, then a title word, then the rest.
+    CHECK(goToSongMatches(songs, QStringLiteral("RAJ"), {}) == std::vector<int>{1, 2, 0, 4});
+    // Within a group the recent songs lead.
+    CHECK(goToSongMatches(songs, QStringLiteral("raj"), {"/l/0", "/l/a"}) ==
+          std::vector<int>{1, 0, 2, 4});
+    // Every word, in the title or the artist.
+    CHECK(goToSongMatches(songs, QStringLiteral("trop star"), {}) == std::vector<int>{2});
+    CHECK(goToSongMatches(songs, QStringLiteral("nothing like it"), {}).empty());
+    // A word starts after any non-letter, not only after a space.
+    const std::vector<GoToSongEntry> words{{QStringLiteral("Kdo(ví)"), QString(), "/l/x"},
+                                           {QStringLiteral("Nevím"), QString(), "/l/y"},
+                                           {QStringLiteral("Rock-víno"), QString(), "/l/z"}};
+    CHECK(goToSongMatches(words, QStringLiteral("vi"), {}) == std::vector<int>{0, 2, 1});
+    // Nothing typed: the recent songs, then all by title.
+    CHECK(goToSongMatches(songs, QString(), {"/l/d", "/l/a"}) ==
+          std::vector<int>{3, 0, 4, 1, 2});
+
+    GoToSongDialog dialog(songs, {});
+    auto* search = dialog.findChild<QLineEdit*>(QStringLiteral("goToSongSearch"));
+    auto* list = dialog.findChild<QListWidget*>(QStringLiteral("goToSongList"));
+    REQUIRE(search);
+    REQUIRE(list);
+    CHECK(list->count() == 5);
+    search->setText(QStringLiteral("raj"));
+    REQUIRE(list->count() == 4);
+    CHECK(list->item(0)->text() == QStringLiteral("Ráj — Nedvědi"));
+    // Down in the search field moves in the list; Enter opens the song chosen there.
+    QTest::keyClick(search, Qt::Key_Down);
+    CHECK(list->currentRow() == 1);
+    QTest::keyClick(search, Qt::Key_Return);
+    CHECK(dialog.result() == QDialog::Accepted);
+    CHECK(dialog.chosen() == std::filesystem::path("/l/c"));
 }

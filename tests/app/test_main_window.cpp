@@ -7,6 +7,8 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QLabel>
+#include <QLineEdit>
+#include <QHeaderView>
 #include <QMenu>
 #include <QTest>
 #include <QTimer>
@@ -26,6 +28,8 @@
 #include "AppTestAccess.hpp"
 #include "BuildFiles.hpp"
 #include "DesktopIntegration.hpp"
+#include "GoToSongDialog.hpp"
+#include "SongListPage.hpp"
 #include "PreviewRunner.hpp"
 #include "SettingsDialog.hpp"
 #include "SongFilterProxy.hpp"
@@ -632,4 +636,79 @@ TEST_CASE("View menu: the editors' text size, the preview hidden", "[app][views]
     CHECK_FALSE(pane->isVisible());
     preview->trigger();
     CHECK(pane->isVisible());
+}
+
+TEST_CASE("Go to Song: Ctrl+O opens a song by its title; Open Song Library is Ctrl+Shift+O",
+          "[app][views]") {
+    apptest::Fixture fixture;
+    MainWindow w;
+    w.resize(1300, 560);
+    w.show();
+    w.activateWindow();
+    REQUIRE(QTest::qWaitForWindowActive(&w));
+    REQUIRE(A::openSongbook(w, fixture.root()));
+    // The song to go to: one from the list, typed as its title.
+    const QModelIndex first = A::proxy(w)->index(0, SongTableModel::Title);
+    const QString title = first.data().toString();
+    const auto path = A::model(w)->song(A::proxy(w)->mapToSource(first).row())->path;
+    auto chosen = apptest::answerDialog<GoToSongDialog>([&](GoToSongDialog* d) {
+        auto* search = d->findChild<QLineEdit*>(QStringLiteral("goToSongSearch"));
+        search->setText(title);
+        QTest::keyClick(search, Qt::Key_Return);
+    });
+    QTest::keyClick(&w, Qt::Key_O, Qt::ControlModifier);
+    REQUIRE(A::editor(w) != nullptr);
+    CHECK(A::editor(w)->path() == path);
+    CHECK(A::pages(w)->currentWidget() == A::songPage(w));
+
+    bool libraryKey = false;
+    for (QAction* action : w.findChildren<QAction*>())
+        if (action->text() == QStringLiteral("&Open Song Library…"))
+            libraryKey = action->shortcut() == QKeySequence(QStringLiteral("Ctrl+Shift+O"));
+    CHECK(libraryKey);
+}
+
+TEST_CASE("Song list: Key, Tabs and Labels by default; the header's menu shows the others",
+          "[app][views]") {
+    apptest::Fixture fixture;
+    MainWindow w;
+    w.resize(1300, 560);
+    w.show();
+    REQUIRE(A::openSongbook(w, fixture.root()));
+    QTableView* table = A::listPage(w)->table();
+    const auto shown = [table] {
+        QList<int> columns;
+        for (int c = 0; c < SongTableModel::ColumnCount; ++c)
+            if (!table->isColumnHidden(c))
+                columns << c;
+        return columns;
+    };
+    using M = SongTableModel;
+    CHECK(shown() == QList<int>{M::Favourite, M::Title, M::Artist, M::Key, M::Tabs, M::Labels});
+
+    // Tempo switched on from the header's menu: shown, and remembered.
+    auto* timer = new QTimer(&w);
+    QObject::connect(timer, &QTimer::timeout, timer, [timer] {
+        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        if (!menu)
+            return;
+        for (QAction* action : menu->actions())
+            if (action->text() == QStringLiteral("Tempo")) {
+                menu->setActiveAction(action);
+                QTest::keyClick(menu, Qt::Key_Return);
+            }
+        timer->stop();
+    });
+    timer->start(20);
+    emit table->horizontalHeader()->customContextMenuRequested(QPoint(10, 5));
+    CHECK(!table->isColumnHidden(M::Tempo));
+    CHECK(QSettings().value(QStringLiteral("songList/columns")).toStringList().contains("tempo"));
+
+    // "With TODOs" shows what the notes say.
+    CHECK(table->isColumnHidden(M::Todo));
+    A::listPage(w)->setShow(SongListPage::Todo);
+    CHECK(!table->isColumnHidden(M::Todo));
+    A::listPage(w)->setShow(SongListPage::All);
+    CHECK(table->isColumnHidden(M::Todo));
+    QSettings().remove(QStringLiteral("songList/columns"));
 }

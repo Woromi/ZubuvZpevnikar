@@ -285,8 +285,9 @@ private:
     std::deque<HistoryEntry> redoList_;
     QString nextDescription_; // what the next writeFile does, for its entry
 
-    QTabWidget* bookTabs_ = nullptr; // Songbook | LaTeX
-    QWidget* editPane_ = nullptr;
+    QTabWidget* bookTabs_ = nullptr; // Contents | Settings | Overview | LaTeX
+    QWidget* editPane_ = nullptr;     // the Contents tab: sections and songs
+    QWidget* settingsPane_ = nullptr; // the Settings tab: title, class, options, cover
     QLabel* pathLabel_ = nullptr;
     QLabel* lockBar_ = nullptr;
     QPushButton* addSection_ = nullptr;

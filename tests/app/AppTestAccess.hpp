@@ -250,6 +250,7 @@ struct AppTestAccess {
     static CodeTextEdit* latex(SongbooksPage& p) { return p.latex_; }
     static FindBar* latexFind(SongbooksPage& p) { return p.latexFind_; }
     static QWidget* editPane(SongbooksPage& p) { return p.editPane_; }
+    static QWidget* settingsPane(SongbooksPage& p) { return p.settingsPane_; }
     static QLabel* warning(SongbooksPage& p) { return p.warning_; }
     static QComboBox* bookKey(SongbooksPage& p) { return p.bookKey_; }
     static QComboBox* transposeMode(SongbooksPage& p) { return p.transposeMode_; }

@@ -9,6 +9,7 @@
 #include "EditorFont.hpp"
 #include "ExternalTools.hpp"
 #include "FindBar.hpp"
+#include "GoToSongDialog.hpp"
 #include "HomeData.hpp"
 #include "HomePage.hpp"
 #include "ImportDialog.hpp"
@@ -128,8 +129,7 @@ const auto showPreviewKey = QStringLiteral("window/showPreview");
 
 } // namespace
 
-MainWindow::MainWindow(QWidget* parent)
-    : QMainWindow(parent), repository_(&sharedRepository()) {
+MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), repository_(&sharedRepository()) {
     listTitle_ = QApplication::applicationDisplayName() + QLatin1Char(' ') +
                  QApplication::applicationVersion();
     setWindowTitle(listTitle_);
@@ -233,8 +233,14 @@ MainWindow::~MainWindow() {
 void MainWindow::createMenus() {
     QMenu* file = menuBar()->addMenu(tr("&File"));
 
+    // Ctrl+O opens a song (daily); the library is switched rarely.
+    QAction* goToSong = file->addAction(tr("&Go to Song…"));
+    goToSong->setShortcut(QKeySequence::Open);
+    goToSong->setToolTip(tr("Open a song by typing a part of its title or artist"));
+    connect(goToSong, &QAction::triggered, this, &MainWindow::goToSong);
+
     QAction* open = file->addAction(tr("&Open Song Library…"));
-    open->setShortcut(QKeySequence::Open);
+    open->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")));
     connect(open, &QAction::triggered, this, &MainWindow::chooseSongbookFolder);
 
     QAction* reload = file->addAction(tr("&Reload"));
@@ -250,7 +256,8 @@ void MainWindow::createMenus() {
 
     closeSongAction_ = file->addAction(tr("&Close Song"));
     closeSongAction_->setShortcut(QKeySequence::Close);
-    closeSongAction_->setIcon(QIcon::fromTheme(QStringLiteral("tab-close"))); // a plain ✕, not a red one
+    closeSongAction_->setIcon(
+        QIcon::fromTheme(QStringLiteral("tab-close"))); // a plain ✕, not a red one
     closeSongAction_->setToolTip(tr("Close the song"));
     connect(closeSongAction_, &QAction::triggered, this, &MainWindow::closeSong);
 
@@ -288,8 +295,8 @@ void MainWindow::createMenus() {
                         "Make Smaller would change, keys, metadata; you decide song by song"));
     connect(scan, &QAction::triggered, this, [this] { songbookCheck_->start(); });
     // Home's actions row: the same actions.
-    QAction* newBook = new QAction(QIcon::fromTheme(QStringLiteral("document-new")),
-                                   tr("New Song&book…"), this);
+    QAction* newBook =
+        new QAction(QIcon::fromTheme(QStringLiteral("document-new")), tr("New Song&book…"), this);
     newBook->setToolTip(tr("Make a new songbook on the Songbooks page"));
     connect(newBook, &QAction::triggered, this, [this] {
         showView(ActivityBar::View::Songbooks);
@@ -448,11 +455,10 @@ void MainWindow::createCentralWidget() {
     tidyPanel_->hide();
     songTabLayout->addWidget(tidyPanel_);
     connect(tidyClose, &QToolButton::clicked, this, &MainWindow::clearTidyChanges);
-    connect(tidyList_, &QListWidget::itemDoubleClicked, this,
-            [this](QListWidgetItem* item) {
-                if (const int line = item->data(Qt::UserRole).toInt(); line > 0)
-                    jumpToLine(line);
-            });
+    connect(tidyList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+        if (const int line = item->data(Qt::UserRole).toInt(); line > 0)
+            jumpToLine(line);
+    });
 
     previewStack_ = new QStackedWidget(songSplitter_);
     previewStack_->addWidget(preview_);
@@ -484,8 +490,8 @@ void MainWindow::createCentralWidget() {
         if (root == songbookRoot_)
             model_->clearDates();
     });
-    songbookCheck_ = new SongbookCheck(this, model_, proxy_, listPage_, songActions_,
-                                       std::move(checkHooks));
+    songbookCheck_ =
+        new SongbookCheck(this, model_, proxy_, listPage_, songActions_, std::move(checkHooks));
     // The results are in the song list: shown there (filtered), unless a song is being edited.
     connect(songbookCheck_, &SongbookCheck::finished, this, [this](int found, bool cancelled) {
         if (found > 0) {
@@ -496,11 +502,14 @@ void MainWindow::createCentralWidget() {
                                      tr("No song with possible changes was found."));
         }
     });
-    connect(songbookCheck_, &SongbookCheck::statusMessage, this,
-            [this](const QString& text, int timeoutMs) { statusBar()->showMessage(text, timeoutMs); });
-    connect(songActions_, &SongActions::statusMessage, this,
-            [this](const QString& text, int timeoutMs) { statusBar()->showMessage(text, timeoutMs); });
-    connect(songActions_, &SongActions::statusCleared, this, [this] { statusBar()->clearMessage(); });
+    connect(
+        songbookCheck_, &SongbookCheck::statusMessage, this,
+        [this](const QString& text, int timeoutMs) { statusBar()->showMessage(text, timeoutMs); });
+    connect(
+        songActions_, &SongActions::statusMessage, this,
+        [this](const QString& text, int timeoutMs) { statusBar()->showMessage(text, timeoutMs); });
+    connect(songActions_, &SongActions::statusCleared, this,
+            [this] { statusBar()->clearMessage(); });
     connect(songActions_, &SongActions::songTextReplaceRequested, this,
             [this](const std::string& text) { replaceSongText(text); });
     connect(songActions_, &SongActions::previewRequested, this, [this] { requestPreview(); });
@@ -635,8 +644,8 @@ void MainWindow::createCentralWidget() {
     connect(homePage_, &HomePage::wishNewSongRequested, this,
             [this](HomeWish wish) { newSongFor(wish); });
     connect(homePage_, &HomePage::wishDoneRequested, this, [this](HomeWish wish) {
-        (void)changeWish(wish,
-                         [&] { return fulfilWish(songbookRoot_, wish, inputNameOfPath(wish.song)); });
+        (void)changeWish(
+            wish, [&] { return fulfilWish(songbookRoot_, wish, inputNameOfPath(wish.song)); });
         refreshHome();
     });
     connect(homePage_, &HomePage::wishRemoveRequested, this, [this](HomeWish wish) {
@@ -978,15 +987,13 @@ void MainWindow::showSong(SongEditor* editor, const QString& title, const QStrin
         updateWindowTitle();
         updateSongActions();
     });
-    connect(
-        editor, &SongEditor::firstSaved, this,
-        [this, path = editor->path()] {
-            // The wish at once (also while the window closes), the question afterwards.
-            fulfilPendingWish(path);
-            QMetaObject::invokeMethod(
-                this, [this, path, root = songbookRoot_] { onFirstSave(path, root); },
-                Qt::QueuedConnection);
-        });
+    connect(editor, &SongEditor::firstSaved, this, [this, path = editor->path()] {
+        // The wish at once (also while the window closes), the question afterwards.
+        fulfilPendingWish(path);
+        QMetaObject::invokeMethod(
+            this, [this, path, root = songbookRoot_] { onFirstSave(path, root); },
+            Qt::QueuedConnection);
+    });
     connect(editor, &SongEditor::saved, this, [this, editor](const std::string& content) {
         changesAction_->setChecked(false);
         refreshSongMetadata(editor, content);
@@ -1012,7 +1019,7 @@ void MainWindow::showSong(SongEditor* editor, const QString& title, const QStrin
         refreshChanges();
         updateMarkChecked();
         favouriteTimer_->start();
-        scores_->songTextChanged(); // a \lilypondfile may have been typed, lang or key changed
+        scores_->songTextChanged();    // a \lilypondfile may have been typed, lang or key changed
         songActions_->cancelMeasure(); // its result would be for the old text
     });
     connect(edit, &QPlainTextEdit::redoAvailable, this, [this] { updateEditState(); });
@@ -1211,8 +1218,8 @@ void MainWindow::createSongToolBar() {
 
     songToolBar_->addAction(saveAction_);
     songToolBar_->addAction(closeSongAction_);
-    addToBooksAction_ = new QAction(QIcon::fromTheme(QStringLiteral("list-add")),
-                                    tr("Add to Songbooks…"), this);
+    addToBooksAction_ =
+        new QAction(QIcon::fromTheme(QStringLiteral("list-add")), tr("Add to Songbooks…"), this);
     addToBooksAction_->setToolTip(tr("Put the song into songbooks (where their index puts it)"));
     connect(addToBooksAction_, &QAction::triggered, this, [this] {
         if (editor_ && !editor_->isNew())
@@ -1334,8 +1341,8 @@ void MainWindow::createSongToolBar() {
 
     // The score tab's window keys work on the song page only (Ctrl+R is the Songbooks
     // page's Build there).
-    for (QAction* action : {scores_->insertStagedAction(), scores_->clearStagedAction(),
-                            scores_->playAction()}) {
+    for (QAction* action :
+         {scores_->insertStagedAction(), scores_->clearStagedAction(), scores_->playAction()}) {
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         songPage_->addAction(action);
     }
@@ -1845,16 +1852,16 @@ void MainWindow::showTableMenu(const QPoint& position) {
         return;
     const bool one = paths.size() == 1;
     QMenu menu(this);
-    QAction* open = menu.addAction(QIcon::fromTheme(QStringLiteral("document-open")),
-                                   tr("Open Song"));
+    QAction* open =
+        menu.addAction(QIcon::fromTheme(QStringLiteral("document-open")), tr("Open Song"));
     open->setEnabled(one);
     menu.setDefaultAction(open);
     menu.addSeparator();
     updateLabelActions(); // they take the selection
     menu.addAction(favouriteAction_);
     menu.addAction(labelsAction_);
-    QAction* books = menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")),
-                                    tr("Add to Songbooks…"));
+    QAction* books =
+        menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), tr("Add to Songbooks…"));
     books->setEnabled(one && !songbookRoot_.empty());
     menu.addSeparator();
     QAction* copy = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")),
@@ -2017,7 +2024,8 @@ std::string MainWindow::inputNameOfPath(const std::filesystem::path& path) const
 }
 
 QUrl MainWindow::wishSearchUrl(const HomeWish& wish) const {
-    const QString text = wishSearchText(wish.text, wish.name, tr("chords", "a word of a web search"));
+    const QString text =
+        wishSearchText(wish.text, wish.name, tr("chords", "a word of a web search"));
     return QUrl(QStringLiteral("https://www.google.com/search?q=") +
                 QString::fromLatin1(QUrl::toPercentEncoding(text)));
 }
@@ -2027,9 +2035,8 @@ void MainWindow::fulfilPendingWish(const std::filesystem::path& path) {
         return;
     const HomeWish wish = pendingWish_->wish;
     pendingWish_.reset();
-    if (auto done = changeWish(wish, [&] {
-            return fulfilWish(songbookRoot_, wish, inputNameOfPath(path));
-        });
+    if (auto done = changeWish(
+            wish, [&] { return fulfilWish(songbookRoot_, wish, inputNameOfPath(path)); });
         done)
         statusBar()->showMessage(
             tr("The wish %1 is done.").arg(wishDisplayText(wish.text, wish.name)), 10000);
@@ -2055,8 +2062,7 @@ MainWindow::changeWish(const HomeWish& wish,
     return result;
 }
 
-void MainWindow::onFirstSave(const std::filesystem::path& path,
-                             const std::filesystem::path& root) {
+void MainWindow::onFirstSave(const std::filesystem::path& path, const std::filesystem::path& root) {
     updateSongActions();
     // Not while closing, nor for a song of a library left meanwhile.
     if (closing_ || songbookRoot_.empty() || root != songbookRoot_ ||
@@ -2192,7 +2198,8 @@ std::vector<MainWindow::RiskSource> MainWindow::songBuildRisks(SongEditor* edito
         const SongEditor* score = scores_->scoreEditor(*resolved);
         if (!score)
             continue;
-        RiskSource source{score->path(), toQString(*resolved), zub::safety::lilypondRisks(score->content())};
+        RiskSource source{score->path(), toQString(*resolved),
+                          zub::safety::lilypondRisks(score->content())};
         if (!source.risks.empty())
             sources.push_back(std::move(source));
     }
@@ -2263,8 +2270,7 @@ bool usableConverter(const QString& path) {
 std::filesystem::path MainWindow::builtInConverter() const {
     // Built from the external/chords_converter submodule and put next to the app by CMake
     // (in the build dir, and by cmake --install).
-    const QString path =
-        QDir(QApplication::applicationDirPath()).filePath(converterFileName());
+    const QString path = QDir(QApplication::applicationDirPath()).filePath(converterFileName());
     return usableConverter(path) ? toPath(path) : std::filesystem::path{};
 }
 
@@ -2280,7 +2286,8 @@ std::filesystem::path MainWindow::bundledPackage() const {
     // machine anyone could create the build machine's path (D:/a/... on Windows) and put code
     // there that builds run under -shell-escape.
     const QString appDir = QApplication::applicationDirPath();
-    QStringList candidates{QDir(appDir).filePath(QStringLiteral("../share/zpevnikar/zubuvzpevnik"))};
+    QStringList candidates{
+        QDir(appDir).filePath(QStringLiteral("../share/zpevnikar/zubuvzpevnik"))};
 #ifdef ZUB_BUNDLED_PACKAGE_DIR
     const QString fromBuild = QDir(QStringLiteral(ZUB_BUILD_DIR)).relativeFilePath(appDir);
     if (QDir::isRelativePath(fromBuild) && !fromBuild.startsWith(QLatin1String("..")))
@@ -2327,12 +2334,11 @@ void MainWindow::openSettings() {
     }
     if (state.appImage && dialog.menuEntry() != state.menuEntry) {
         desktopintegration::setEnabled(dialog.menuEntry());
-        const bool done =
-            dialog.menuEntry()
-                ? desktopintegration::install(desktopintegration::appImage(),
-                                              desktopintegration::bundled()) !=
-                      desktopintegration::Result::Failed
-                : desktopintegration::remove();
+        const bool done = dialog.menuEntry()
+                              ? desktopintegration::install(desktopintegration::appImage(),
+                                                            desktopintegration::bundled()) !=
+                                    desktopintegration::Result::Failed
+                              : desktopintegration::remove();
         if (!done)
             QMessageBox::warning(this, tr("Settings"),
                                  tr("The application menu entry %1 could not be changed.")
@@ -2453,6 +2459,27 @@ void MainWindow::importSongFor(const std::optional<HomeWish>& wish) {
         songActions_->startTidy(message);
 }
 
+void MainWindow::goToSong() {
+    if (songbookRoot_.empty()) {
+        chooseSongbookFolder(); // nothing to go to yet
+        return;
+    }
+    std::vector<GoToSongEntry> songs;
+    songs.reserve(static_cast<std::size_t>(model_->rowCount()));
+    for (int row = 0; row < model_->rowCount(); ++row) {
+        if (const auto* song = model_->song(row))
+            songs.push_back({model_->index(row, SongTableModel::Title).data().toString(),
+                             model_->index(row, SongTableModel::Artist).data().toString(),
+                             song->path});
+    }
+    std::vector<std::filesystem::path> recent;
+    for (const auto& relative : rememberedSongs(songbookRoot_))
+        recent.push_back(songbookRoot_ / relative); // as the model builds its paths
+    GoToSongDialog dialog(std::move(songs), std::move(recent), this);
+    if (dialog.exec() == QDialog::Accepted && !dialog.chosen().empty())
+        openExistingSong(dialog.chosen());
+}
+
 bool MainWindow::openExistingSong(const std::filesystem::path& path) {
     // Already open: keep it as it is (edits, undo history, approvals).
     if (editor_ && editor_->path() == path) {
@@ -2518,8 +2545,8 @@ void MainWindow::newSongFor(const std::optional<HomeWish>& wish) {
     }
     if (!closeSong())
         return;
-    const auto dest = zub::songimport::destination(songbookRoot_, inputName,
-                                                   toStdString(dialog.collection()));
+    const auto dest =
+        zub::songimport::destination(songbookRoot_, inputName, toStdString(dialog.collection()));
     approvedConstructs_.erase(dest.path); // nothing of an earlier file at this path carries over
     const auto song =
         zub::songimport::newSong(toStdString(dialog.title()), toStdString(dialog.artist()));

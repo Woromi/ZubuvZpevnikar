@@ -87,6 +87,8 @@ private:
     void createMenus();
     void createCentralWidget();
     void chooseSongbookFolder();
+    // Ctrl+O: Go to Song, a search over the library's songs (GoToSongDialog).
+    void goToSong();
     // The welcome page instead of the song list: at the first start (`path` empty), or with
     // why `path` cannot be opened.
     void showWelcome(const QString& path = {});

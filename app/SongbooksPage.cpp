@@ -325,13 +325,16 @@ void SongbooksPage::buildUi() {
 
     bookTabs_ = new QTabWidget(this);
     bookTabs_->setDocumentMode(true);
-    bookTabs_->addTab(buildEditPane(), tr("Songbook"));
+    // Contents: the sections and songs, the list worked on, at full height; Settings: the
+    // title, class, options and cover, which rarely change.
+    bookTabs_->addTab(buildEditPane(), tr("Contents", "the songbook's sections and songs"));
+    bookTabs_->addTab(settingsPane_, tr("Settings", "the songbook's title, class, options"));
     overview_ = new BookOverview(this);
     bookTabs_->addTab(overview_, tr("Overview", "is the songbook ready to print"));
     latexPane_ = buildLatexPane();
     bookTabs_->addTab(latexPane_, tr("LaTeX"));
     bookTabs_->setTabToolTip(bookTabs_->indexOf(latexPane_),
-                             tr("The whole songbook file, for anything the Songbook tab has no "
+                             tr("The whole songbook file, for anything the Settings tab has no "
                                 "setting for. Save writes it; until then the other edits wait."));
     connect(bookTabs_, &QTabWidget::currentChanged, this, [this] { refreshOverview(); });
     connect(overview_, &BookOverview::openSongRequested, this, &SongbooksPage::openSongRequested);
@@ -369,7 +372,15 @@ void SongbooksPage::buildUi() {
 
     splitter_ = new QSplitter(Qt::Horizontal, this);
     splitter_->addWidget(buildListPane());
-    splitter_->addWidget(bookTabs_);
+    // The lock applies to every tab: its note sits above them.
+    auto* bookPane = new QWidget(this);
+    auto* bookLayout = new QVBoxLayout(bookPane);
+    bookLayout->setContentsMargins(0, 0, 0, 0);
+    bookLayout->setSpacing(0);
+    lockBar_->setContentsMargins(6, 4, 6, 4);
+    bookLayout->addWidget(lockBar_);
+    bookLayout->addWidget(bookTabs_, 1);
+    splitter_->addWidget(bookPane);
     splitter_->addWidget(rightTabs_);
     splitter_->setStretchFactor(0, 0);
     splitter_->setStretchFactor(1, 1);
@@ -468,53 +479,56 @@ QWidget* SongbooksPage::buildEditPane() {
     editPane_ = new QWidget(this);
     auto* layout = new QVBoxLayout(editPane_);
     layout->setContentsMargins(6, 6, 6, 6);
-
-    pathLabel_ = new QLabel(editPane_);
-    pathLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(pathLabel_);
     lockBar_ = new QLabel(
         tr("🔒 Released: this songbook is locked, nothing changes it. Unlock it to make changes."),
-        editPane_);
+        this);
     lockBar_->setWordWrap(true);
     lockBar_->setStyleSheet(QStringLiteral("color: #b36b00;"));
     lockBar_->hide();
-    layout->addWidget(lockBar_);
 
+    // The Settings tab: the book's file, then the form.
+    settingsPane_ = new QWidget(this);
+    auto* settingsLayout = new QVBoxLayout(settingsPane_);
+    settingsLayout->setContentsMargins(6, 6, 6, 6);
     form_ = new QFormLayout;
-    title_ = new QLineEdit(editPane_);
-    author_ = new QLineEdit(editPane_);
+    pathLabel_ = new QLabel(settingsPane_);
+    pathLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form_->addRow(tr("File"), pathLabel_);
+    title_ = new QLineEdit(settingsPane_);
+    author_ = new QLineEdit(settingsPane_);
     for (QLineEdit* edit : {title_, author_})
         edit->setToolTip(tr("LaTeX: write \\& for &, \\# for #"));
-    class_ = new QComboBox(editPane_);
+    class_ = new QComboBox(settingsPane_);
     for (const auto& entry : documentclasses::known())
         class_->addItem(entry.display, entry.name);
-    chorded_ = new QCheckBox(tr("Chords"), editPane_);
-    twoColumns_ = new QCheckBox(tr("Two song columns"), editPane_);
-    shading_ = new QCheckBox(tr("Shading"), editPane_);
-    chordChart_ = new QCheckBox(tr("Chord chart at the end"), editPane_);
-    campYear_ = new QLineEdit(editPane_);
+    chorded_ = new QCheckBox(tr("Chords"), settingsPane_);
+    twoColumns_ = new QCheckBox(tr("Two song columns"), settingsPane_);
+    shading_ = new QCheckBox(tr("Shading"), settingsPane_);
+    chordChart_ = new QCheckBox(tr("Chord chart at the end"), settingsPane_);
+    campYear_ = new QLineEdit(settingsPane_);
     campYear_->setPlaceholderText(tr("this year"));
     form_->addRow(tr("Title"), title_);
     form_->addRow(tr("Author"), author_);
     // The class is shown, not chosen: it never changes here (loadBook).
     class_->hide();
-    classLabel_ = new QLabel(editPane_);
+    classLabel_ = new QLabel(settingsPane_);
     form_->addRow(tr("Class"), classLabel_);
     form_->addRow(chorded_);
     form_->addRow(twoColumns_);
     form_->addRow(shading_);
     form_->addRow(chordChart_);
     auto* coverRow = new QHBoxLayout;
-    coverName_ = new QLabel(editPane_);
-    coverChoose_ = new QPushButton(tr("Choose…"), editPane_);
-    coverClear_ = new QPushButton(tr("Remove", "remove the cover image"), editPane_);
+    coverName_ = new QLabel(settingsPane_);
+    coverChoose_ = new QPushButton(tr("Choose…"), settingsPane_);
+    coverClear_ = new QPushButton(tr("Remove", "remove the cover image"), settingsPane_);
     coverClear_->hide(); // shown while the book has a cover
     coverRow->addWidget(coverName_, 1);
     coverRow->addWidget(coverChoose_);
     coverRow->addWidget(coverClear_);
     form_->addRow(tr("Cover image"), coverRow);
     form_->addRow(tr("Camp year"), campYear_);
-    layout->addLayout(form_);
+    settingsLayout->addLayout(form_);
+    settingsLayout->addStretch(1);
 
     using Field = zub::bookfile::Field;
     const auto onEdited = [this](QLineEdit* edit, Field field) {
@@ -537,7 +551,6 @@ QWidget* SongbooksPage::buildEditPane() {
     connect(coverChoose_, &QPushButton::clicked, this, &SongbooksPage::chooseCover);
     connect(coverClear_, &QPushButton::clicked, this, [this] { applyField(Field::Cover, ""); });
 
-    layout->addWidget(new QLabel(tr("Sections"), editPane_));
     warning_ = new QLabel(editPane_);
     warning_->setWordWrap(true);
     warning_->setStyleSheet(QStringLiteral("color: #b36b00;"));
@@ -1865,13 +1878,14 @@ void SongbooksPage::updateLatexState() {
     latex_->setReadOnly(!shown || settings_.locked || !SongEditor::roundTrips(text_));
     latexSave_->setEnabled(modified);
     latexRevert_->setEnabled(modified);
-    latexState_->setText(modified ? tr("Not saved: the Songbook tab and Add Songs wait until it "
-                                       "is saved or reverted.")
+    latexState_->setText(modified ? tr("Not saved: the other tabs and Add Songs wait until it is "
+                                       "saved or reverted.")
                                   : QString());
     latexState_->setStyleSheet(QStringLiteral("color: #b36b00;"));
     bookTabs_->setTabText(bookTabs_->indexOf(latexPane_), modified ? tr("LaTeX ●") : tr("LaTeX"));
     // One writer at a time: the other edits wait for the LaTeX.
     editPane_->setEnabled(shown && !modified);
+    settingsPane_->setEnabled(shown && !modified);
     pickerPane_->setEnabled(canEdit());
     updateButtons();
 }
