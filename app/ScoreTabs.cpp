@@ -51,6 +51,12 @@
 #include <zub/core/textfile.hpp>
 
 namespace {
+// How long the last note may ring after the music's end before playback stops (the audio's tail is
+// the soundfont's release, seconds long).
+constexpr double ringOut = 0.3;
+} // namespace
+
+namespace {
 
 const auto fretboardKey = QStringLiteral("score/fretboard");
 const auto fretboardSoundKey = QStringLiteral("playback/fretboardSound");
@@ -316,18 +322,7 @@ ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* so
 
 // The player's signals (a test stands in another player, see AppTestAccess).
 void ScoreTabs::connectPlayer() {
-    connect(scorePlayer_, &ScorePlayer::finished, this, [this] {
-        // Played to the end: the caret stays behind the last note, and Play from there (the caret
-        // unmoved) plays the whole score again.
-        SongEditor* editor = currentEditor();
-        if (following_ && editor && !onSongTab() && !editor->selectedByteRange())
-            endedAt_ = editor->cursorByteOffset();
-        else
-            endedAt_.reset();
-        stopFollowing();
-        scorePreview_->setPlayState(ScorePreviewPane::PlayState::Idle);
-        scorePreview_->showPlaybackMessage({}, false);
-    });
+    connect(scorePlayer_, &ScorePlayer::finished, this, &ScoreTabs::playbackEnded);
     connect(scorePlayer_, &ScorePlayer::failed, this, [this](const QString& message) {
         stopFollowing();
         scorePreview_->setPlayState(ScorePreviewPane::PlayState::Idle);
@@ -1304,6 +1299,12 @@ void ScoreTabs::followAt(double seconds) {
             seconds = *start;
         }
     }
+    // The music is over: the soundfont's release would go on for seconds more in the audio.
+    if (const auto end = zub::scoretiming::musicEnd(timeline_); end && seconds >= *end + ringOut) {
+        scorePlayer_->stop();
+        playbackEnded();
+        return;
+    }
     showSounding(seconds);
     const auto* cue = zub::scoretiming::cueAt(timeline_, seconds);
     // Of the events that begin together (the latest in the text first) the caret goes behind the
@@ -1331,6 +1332,19 @@ void ScoreTabs::followAt(double seconds) {
     editor->selectByteRange(cue->event.end, cue->event.end, false); // a cursor; keeps it in view
     followOffset_ = editor->cursorByteOffset();
     updateScoreHighlights(); // now, not on the highlight timer: the caret line and the boxes agree
+}
+
+// Played to the end (of the music, or of the audio when there is no timeline): the caret stays
+// behind the last note, and Play from there (the caret unmoved) plays the whole score again.
+void ScoreTabs::playbackEnded() {
+    SongEditor* editor = currentEditor();
+    if (following_ && editor && !onSongTab() && !editor->selectedByteRange())
+        endedAt_ = editor->cursorByteOffset();
+    else
+        endedAt_.reset();
+    stopFollowing();
+    scorePreview_->setPlayState(ScorePreviewPane::PlayState::Idle);
+    scorePreview_->showPlaybackMessage({}, false);
 }
 
 // Everything that sounds at `seconds` in all parts (the staves' notes, chord names, the melody,

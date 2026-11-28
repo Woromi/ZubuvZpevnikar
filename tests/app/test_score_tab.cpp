@@ -345,7 +345,7 @@ TEST_CASE("Score tab: Play starts at the cursor's note and the cursor follows th
     A::followAt(s.window, 1.0);
     CHECK(ed->cursorByteOffset() == events[1].end);
     CHECK(!ed->selectedByteRange());
-    A::followAt(s.window, 99);
+    A::followAt(s.window, 4.2); // the last note, still ringing (the music ends at 4 s)
     CHECK(ed->cursorByteOffset() == events[4].end);
     CHECK(!ed->selectedByteRange());
     CHECK(A::following(s.window));
@@ -455,6 +455,20 @@ TEST_CASE("Score tab: Play passes the start to the player; Stop and the end leav
     A::showPlaybackResult(s.window, rendered);
     REQUIRE(player->played.size() == 1);
     CHECK(player->played[0].second == 2500);
+
+    // The audio rings on after the music (the soundfont's release): playback ends shortly after
+    // the last note, not at the end of the file, and Play then starts from the beginning.
+    A::followAt(s.window, 2.6);
+    CHECK(player->playing);
+    A::followAt(s.window, 2.5 + 0.35);
+    CHECK(!player->playing);
+    CHECK(!A::following(s.window));
+    CHECK(ed->cursorByteOffset() == events[2].end);
+    player->played.clear();
+    A::playFromCursor(s.window);
+    A::showPlaybackResult(s.window, rendered);
+    REQUIRE(player->played.size() == 1);
+    CHECK(player->played[0].second == 0);
 }
 
 namespace {

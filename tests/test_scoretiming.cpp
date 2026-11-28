@@ -449,3 +449,17 @@ TEST_CASE("prepare: the playback score lists its notes", "[scoretiming][score]")
     plainWrapper.close(); // Windows cannot delete an open file
     fs::remove_all(work);
 }
+
+TEST_CASE("Timeline: where the music ends", "[scoretiming]") {
+    CHECK(!timing::musicEnd(timing::Timeline{}).has_value());
+    // Sing: one bar of 4/4 at 120 bpm (a whole note is 2 s): the last notes end at 2 s.
+    Sing f;
+    const auto result = timing::buildTimeline(f.source());
+    REQUIRE(result);
+    REQUIRE(timing::musicEnd(*result).has_value());
+    CHECK(*timing::musicEnd(*result) == Approx(2.0));
+    // An old list (no lengths): the last cue's start.
+    timing::Timeline cuesOnly;
+    cuesOnly.cues = {{0.0, {0, 1}}, {2.5, {2, 3}}};
+    CHECK(*timing::musicEnd(cuesOnly) == Approx(2.5));
+}

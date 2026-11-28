@@ -92,6 +92,11 @@ std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret);
 inline constexpr double minimumSounding = 0.12;
 std::vector<Sound> soundingAt(const Timeline& timeline, double seconds);
 
+// When the music ends: the latest end of anything that sounds (the last cue's start when the list
+// had no lengths); nothing for an empty timeline. The audio goes on after it (the soundfont's
+// release), which the player need not wait for.
+std::optional<double> musicEnd(const Timeline& timeline);
+
 // The cue playing at `seconds`: the latest one that has begun (the latest of equal times in text
 // order); nullptr before the first.
 const Cue* cueAt(const Timeline& timeline, double seconds);

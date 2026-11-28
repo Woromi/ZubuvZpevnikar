@@ -359,6 +359,15 @@ std::vector<Sound> soundingAt(const Timeline& timeline, double seconds) {
     return now;
 }
 
+std::optional<double> musicEnd(const Timeline& timeline) {
+    std::optional<double> end;
+    for (const Sound& sound : timeline.sounds)
+        end = std::max(end.value_or(sound.end), sound.end);
+    for (const Cue& cue : timeline.cues)
+        end = std::max(end.value_or(cue.seconds), cue.seconds);
+    return end;
+}
+
 const Cue* cueAt(const Timeline& timeline, double seconds) {
     const auto after = std::ranges::upper_bound(timeline.cues, seconds + 1e-6, {}, &Cue::seconds);
     return after == timeline.cues.begin() ? nullptr : &*(after - 1);

@@ -185,6 +185,7 @@ private:
     void followTick();                 // a timer: the player's position -> followAt
     void followAt(double seconds);     // cursor behind the note that began last, marks all sounding
                                        // that sounds in the preview
+    void playbackEnded(); // the music (or the audio) is over
     void showSounding(double seconds); // the editor's marks and the preview's boxes for that time
 
     void updateScoreHighlights();
