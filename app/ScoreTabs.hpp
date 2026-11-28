@@ -217,8 +217,14 @@ private:
     // event of each link ({line, column}), a link of each event, the event a selection started at.
     std::vector<zub::scoreregion::Range> scoreEvents_;
     // Every link of the preview (any kind) with its offset in the text, by offset: the links that
-    // sound at a time are those inside the sounding ranges.
-    std::vector<std::pair<std::size_t, QPoint>> linkOffsets_;
+    // sound at a time are those inside the sounding ranges. `head`: the link is at a note's own
+    // text (a pitch, a rest), not at what is written after it (a slur, a tie, a glissando).
+    struct LinkOffset {
+        std::size_t offset;
+        QPoint position;
+        bool head;
+    };
+    std::vector<LinkOffset> linkOffsets_;
     std::map<std::pair<int, int>, std::size_t> linkEvent_;
     std::map<std::size_t, QPoint> eventLink_;
     // The stops (zub::scoreregion::caretStop) the keys of the preview selected from and to; valid

@@ -37,6 +37,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <zub/core/fretboard.hpp>
 #include <zub/core/library.hpp>
@@ -1341,14 +1342,16 @@ void ScoreTabs::showSounding(double seconds) {
     std::vector<std::pair<std::size_t, std::size_t>> ranges;
     for (const auto& sound : zub::scoretiming::soundingAt(timeline_, seconds)) {
         ranges.emplace_back(sound.range.begin, sound.range.end);
-        auto link = std::ranges::lower_bound(linkOffsets_, sound.range.begin, {},
-                                             [](const auto& l) { return l.first; });
-        for (; link != linkOffsets_.end() && link->first < sound.range.end; ++link) {
+        auto link =
+            std::ranges::lower_bound(linkOffsets_, sound.range.begin, {}, &LinkOffset::offset);
+        for (; link != linkOffsets_.end() && link->offset < sound.range.end; ++link) {
             if (sound.kind == zub::scoretiming::Kind::Note ||
-                sound.kind == zub::scoretiming::Kind::Melody)
-                notes.append(link->second);
-            else
-                texts.append({link->second, static_cast<int>(
+                sound.kind == zub::scoretiming::Kind::Melody) {
+                // The notes only: a slur's or tie's link would box the arc above the staff.
+                if (link->head)
+                    notes.append(link->position);
+            } else
+                texts.append({link->position, static_cast<int>(
                                                 QString::fromUtf8(
                                                     timelineText_.data() + sound.range.begin,
                                                     static_cast<qsizetype>(sound.range.end -
@@ -1440,21 +1443,31 @@ void ScoreTabs::indexScoreEvents() {
     if (scoreLinksFresh_ && editor && !onSongTab()) {
         const std::string text = editor->editorText();
         scoreEvents_ = zub::scoreregion::musicEvents(text);
+        std::set<std::size_t> headLinked; // events whose link in eventLink_ is a note's
         for (const QPoint& position : scorePreview_->notePositions()) {
             const auto offset = zub::scoreregion::offsetOf(text, position.y(), position.x());
+            // A note's own link starts with its pitch (or `r`, `q`, a chord's `<`); a slur's `(`,
+            // a tie's `~` or a `\glissando` written after it link there too.
+            const bool head = offset && *offset < text.size() &&
+                              (std::isalpha(static_cast<unsigned char>(text[*offset])) ||
+                               text[*offset] == '<');
             if (offset)
-                linkOffsets_.emplace_back(*offset, position);
+                linkOffsets_.push_back({*offset, position, head});
             const auto event =
                 offset ? zub::scoreregion::eventAt(scoreEvents_, *offset) : std::nullopt;
             if (!event)
                 continue;
             linkEvent_[{position.y(), position.x()}] = *event;
-            eventLink_.try_emplace(*event, position);
+            // The caret stands at the note, not at a slur that the SVG may draw first.
+            if (head && headLinked.insert(*event).second)
+                eventLink_.insert_or_assign(*event, position);
+            else
+                eventLink_.try_emplace(*event, position);
             selectable.append(position);
         }
     }
     scorePreview_->setSelectableNotes(selectable);
-    std::ranges::sort(linkOffsets_, {}, [](const auto& link) { return link.first; });
+    std::ranges::sort(linkOffsets_, {}, &LinkOffset::offset);
 }
 
 void ScoreTabs::updateRegionActions() {

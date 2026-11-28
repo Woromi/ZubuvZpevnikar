@@ -578,6 +578,9 @@ TEST_CASE("Score tab: everything that sounds is highlighted in the preview, in a
     addLink(chord.begin + 4); // the chord's second note
     const QPoint nameLink = addLink(chordName.begin);
     const QPoint syllableLink = addLink(syllable.begin);
+    // What is written after a note links into it too (a slur's `(`, drawn as the arc above the
+    // staff, here before the note as in a real SVG): no box, it is not a note.
+    addLink(nextNote.end - 1);
     const QPoint nextNoteLink = addLink(nextNote.begin);
     const QPoint nextNameLink = addLink(nextName.begin);
     const QPoint nextSyllableLink = addLink(nextSyllable.begin);
@@ -652,7 +655,8 @@ TEST_CASE("Score tab: everything that sounds is highlighted in the preview, in a
     A::followAt(s.window, 0.7);
     CHECK(pane->soundingNoteCount() == 3);
     CHECK(marked().size() == 2);
-    // 1.2 s: the next note, chord name and syllable (three parts); the cursor behind the note.
+    // 1.2 s: the next note (its own link only), chord name and syllable (three parts); the cursor
+    // behind the note.
     A::followAt(s.window, 1.2);
     CHECK(pane->soundingNoteCount() == 3);
     CHECK(ed->cursorByteOffset() == nextNote.end);
