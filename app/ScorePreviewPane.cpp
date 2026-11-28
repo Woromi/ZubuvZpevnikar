@@ -1307,9 +1307,9 @@ void ScorePreviewPane::setPlayState(PlayState state) {
     else
         play_->setToolTip(idle ? tr("Play the score%1").arg(key) : tr("Pause%1").arg(key));
     play_->setMinimumWidth(std::max(otherWidth, play_->sizeHint().width()));
-    // Without sound only Play shows (disabled, saying why).
+    // Always shown (greyed out until there is something to play): the row does not change.
     for (QToolButton* button : transport_)
-        button->setVisible(playbackAvailable_ && button->defaultAction());
+        button->setVisible(button->defaultAction() != nullptr);
     if (wasEnabled != play_->isEnabled())
         emit playEnabledChanged();
 }

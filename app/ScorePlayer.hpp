@@ -6,6 +6,7 @@
 
 class QAudioOutput;
 class QMediaPlayer;
+class QTimer;
 
 // Plays a WAV file with Qt Multimedia, one at a time. The methods are virtual so that the app tests
 // can stand in a silent player that has no audio device.
@@ -28,8 +29,12 @@ signals:
     void failed(const QString&); // no audio device, unreadable file ...
 
 private:
-    void ensurePlayer(); // made on the first play()
+    void ensurePlayer();         // made on the first play()
+    void muteUntilAt(qint64 ms); // silent until the player plays from `ms`
+    void unmute();
     QMediaPlayer* player_ = nullptr;
-    qint64 pendingStartMs_ = -1; // wait for the media to load, then seek and play
+    qint64 mutedUntil_ = -1;      // a jump's target while the output is muted, else -1
+    QTimer* muteGuard_ = nullptr; // unmutes should the player never report the target
+    qint64 pendingStartMs_ = -1;  // wait for the media to load, then seek and play
     QAudioOutput* output_ = nullptr;
 };

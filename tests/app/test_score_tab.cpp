@@ -888,9 +888,12 @@ TEST_CASE("Score tab: Play from Start, Previous and Next Bar, Repeat", "[app][sc
     ScorePreviewPane* pane = A::scorePreview(s.window);
     const auto status = [&] { return A::scoreStatus(*pane)->text(); };
 
-    // Without sound (no fluidsynth in the tests) only Play shows.
-    for (QToolButton* button : A::transportButtons(*pane))
-        CHECK(button->isHidden());
+    // Without sound (no fluidsynth in the tests) every button shows, greyed out.
+    A::updateKeyActions(s.window);
+    for (QToolButton* button : A::transportButtons(*pane)) {
+        CHECK(!button->isHidden());
+        CHECK(!button->isEnabled());
+    }
 
     // Idle: Next Bar puts the caret before the next bar's first note, and Play starts there.
     ed->setCursorByteOffset(events[0].begin, false);

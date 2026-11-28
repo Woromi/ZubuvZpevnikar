@@ -42,7 +42,7 @@ public:
     // The window's Play / Stop and Rebuild actions: the keys live there (the buttons have none),
     // their tooltips name them. The pane does not own them.
     void setKeyActions(QAction* play, QAction* rebuild);
-    // The transport buttons beside Play (icons of the actions; hidden while sound is unavailable):
+    // The transport buttons beside Play (icons of the actions; greyed out while they cannot work):
     // Play from Start, Previous Bar, Next Bar, Repeat.
     void setTransportActions(QAction* fromStart, QAction* previousBar, QAction* nextBar,
                              QAction* repeat);
