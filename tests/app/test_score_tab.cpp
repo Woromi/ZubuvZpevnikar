@@ -12,6 +12,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QAbstractButton>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -711,7 +712,7 @@ TEST_CASE("Score tab: note input keys work on the preview and the fretboard, not
     ScoreInputBar* bar = s.tab().inputBar;
     REQUIRE(bar != nullptr);
     // The selection buttons are shown even with the fretboard off.
-    auto* toggle = s.tab().page->findChild<QToolButton*>("scoreFretboardToggle");
+    auto* toggle = s.tab().page->findChild<QAbstractButton*>("scoreFretboardToggle");
     REQUIRE(toggle != nullptr);
     if (toggle->isChecked())
         toggle->click();
@@ -756,8 +757,8 @@ TEST_CASE("Score tab: no gap with the fretboard off, Selection row and Sound fol
           "[app][score]") {
     ScoreWindow s;
     auto* page = s.tab().page;
-    auto* toggle = page->findChild<QToolButton*>("scoreFretboardToggle");
-    auto* sound = page->findChild<QToolButton*>("scoreSoundToggle");
+    auto* toggle = page->findChild<QAbstractButton*>("scoreFretboardToggle");
+    auto* sound = page->findChild<QAbstractButton*>("scoreSoundToggle");
     REQUIRE(toggle != nullptr);
     REQUIRE(sound != nullptr);
     if (!toggle->isChecked())

@@ -1274,7 +1274,10 @@ void MainWindow::createSongToolBar() {
     markCheckedButton_ = songOnly(markCheckedAction_).second;
 
     favouriteAction_ = new QAction(tr("&Favourite"), this);
-    favouriteAction_->setIconText(QStringLiteral("☆")); // ★ when it is one (updateLabelActions)
+    // The toolbar shows the star and a label like its neighbours; ★ when it is one
+    // (updateLabelActions).
+    favouriteAction_->setIconText(QStringLiteral("☆ ") +
+                                  tr("Favourite", "toolbar button: the song is a favourite"));
     favouriteAction_->setCheckable(true);
     favouriteAction_->setToolTip(tr("Favourite: add or remove the label \"fav\" "
                                     "(one undo step; save to keep it)"));
@@ -1725,7 +1728,8 @@ void MainWindow::updateLabelActions() {
     labelsAction_->setEnabled(!paths.empty());
     const bool favourite = allFavourites(paths);
     favouriteAction_->setChecked(favourite);
-    favouriteAction_->setIconText(favourite ? QStringLiteral("★") : QStringLiteral("☆"));
+    favouriteAction_->setIconText((favourite ? QStringLiteral("★ ") : QStringLiteral("☆ ")) +
+                                  tr("Favourite", "toolbar button: the song is a favourite"));
 }
 
 QString MainWindow::writeSongTags(

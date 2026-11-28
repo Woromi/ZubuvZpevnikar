@@ -13,6 +13,7 @@
 #include <KSyntaxHighlighting/Repository>
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -68,6 +69,25 @@ QString keyOf(const QAction* action) {
     return action->shortcut().toString(QKeySequence::NativeText);
 }
 
+} // namespace
+
+namespace {
+// A checkbox that shows and switches a checkable action (its text, tooltip, enabled state).
+QCheckBox* checkBoxFor(QAction* action, QWidget* parent) {
+    auto* box = new QCheckBox(parent);
+    const auto sync = [box, action] {
+        const QSignalBlocker blocker(box);
+        box->setText(action->text());
+        box->setToolTip(action->toolTip());
+        box->setEnabled(action->isEnabled());
+        box->setChecked(action->isChecked());
+    };
+    sync();
+    QObject::connect(action, &QAction::changed, box, sync);
+    QObject::connect(action, &QAction::toggled, box, sync);
+    QObject::connect(box, &QCheckBox::toggled, action, &QAction::setChecked);
+    return box;
+}
 } // namespace
 
 ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* songPreview,
@@ -572,18 +592,13 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
     splitter->addWidget(inputPanel);
     splitter->setStretchFactor(1, 0); // the input panel keeps its height
     splitter->setCollapsible(1, false);
-    // The toggle for the panel sits in the width bar (the tab's tool row).
-    auto* fretboardButton = new QToolButton(widthBar);
+    // The switches for the panel and its sound sit in the width bar (the tab's tool row):
+    // checkboxes, which read as on/off where a pressed button does not.
+    auto* fretboardButton = checkBoxFor(fretboardAction_, widthBar);
     fretboardButton->setObjectName(QStringLiteral("scoreFretboardToggle"));
-    fretboardButton->setDefaultAction(fretboardAction_);
-    fretboardButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
     widthLayout->addWidget(fretboardButton);
-    auto* soundButton = new QToolButton(widthBar);
+    auto* soundButton = checkBoxFor(soundAction_, widthBar);
     soundButton->setObjectName(QStringLiteral("scoreSoundToggle"));
-    soundButton->setDefaultAction(soundAction_);
-    soundButton->setToolButtonStyle(QIcon::hasThemeIcon(QStringLiteral("audio-volume-high"))
-                                        ? Qt::ToolButtonTextBesideIcon
-                                        : Qt::ToolButtonTextOnly);
     soundButton->setVisible(fretboardAction_->isChecked()); // it is about fret clicks
     widthLayout->addWidget(soundButton);
     connect(fretboard, &FretboardWidget::fretClicked, this,

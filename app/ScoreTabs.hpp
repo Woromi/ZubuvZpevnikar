@@ -24,6 +24,7 @@ class QAction;
 class QStackedWidget;
 class QTabWidget;
 class QTimer;
+class QCheckBox;
 class QToolButton;
 class QWidget;
 class FretboardWidget;
@@ -134,7 +135,7 @@ private:
         std::optional<zub::scoreregion::Range> replaceTarget;
         QWidget* editorPane = nullptr;       // the editor and the Selection row
         QStackedWidget* regionBar = nullptr; // the Selection row: hint (0) or the buttons (1)
-        QToolButton* soundButton = nullptr;  // "Fretboard Sound": only with the fretboard
+        QCheckBox* soundButton = nullptr;    // "Fretboard Sound": only with the fretboard
     };
 
     // Adds the tab of score `name` ("Artist/X.ly"). Without `editor` the score is loaded from

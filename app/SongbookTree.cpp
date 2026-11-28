@@ -1,10 +1,13 @@
 #include "SongbookTree.hpp"
 
+#include "StatusColors.hpp"
+
 #include "SongPickerModel.hpp"
 #include "convert.hpp"
 
 #include <QAction>
 #include <QBrush>
+#include <QIcon>
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
@@ -61,8 +64,10 @@ QTreeWidgetItem* SongbookTree::addSong(QTreeWidgetItem* section, quint64 uid,
     item->setData(0, uidRole, uid);
     item->setData(0, nameRole, toQString(inputName));
     item->setData(0, sectionRole, false);
-    if (missing)
-        item->setForeground(0, QBrush(Qt::red));
+    if (missing) { // an icon besides the colour: not by colour alone
+        item->setForeground(0, statuscolors::error(palette()));
+        item->setIcon(0, QIcon::fromTheme(QStringLiteral("dialog-error")));
+    }
     return item;
 }
 

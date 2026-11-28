@@ -1069,6 +1069,11 @@ Použijte vestavěný.</translation>
         <translation>Označeno jako zkontrolované. Změnu zachováte uložením.</translation>
     </message>
     <message>
+        <source>Favourite</source>
+        <comment>toolbar button: the song is a favourite</comment>
+        <translation>Oblíbená</translation>
+    </message>
+    <message>
         <source>Show what changed since the song was saved (an import: since it was imported)</source>
         <translation>Zobrazit, co se změnilo od uložení písně (u importu: od importu)</translation>
     </message>

@@ -1,5 +1,7 @@
 #include "BookOverview.hpp"
 
+#include "StatusColors.hpp"
+
 #include "convert.hpp"
 
 #include <QBrush>
@@ -110,9 +112,10 @@ void BookOverview::setChecks(const QString& bookId, const QString& heading, bool
             QFont bold = row->font(0);
             bold.setBold(check.severity != Severity::Note);
             row->setFont(0, bold);
-            const QColor color = check.severity == Severity::Blocker ? QColor(0xc6, 0x28, 0x28)
+            const QColor color = check.severity == Severity::Blocker
+                                     ? statuscolors::error(palette())
                                  : check.severity == Severity::ToFix
-                                     ? QColor(0xb3, 0x6b, 0x00)
+                                     ? statuscolors::warning(palette())
                                      : palette().color(QPalette::Text);
             row->setForeground(0, color);
         } else {
