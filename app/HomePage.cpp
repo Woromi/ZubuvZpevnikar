@@ -331,9 +331,12 @@ void HomePage::setData(const HomeData& home) {
     // The library's name, and where it is (two clones have the same name).
     heading_->setText(toQString(home.root.filename()));
     QString where = QDir::toNativeSeparators(toQString(home.root));
+#ifndef Q_OS_WIN
+    // ~ for the home folder: a Unix convention (Windows users would not know it).
     if (const QString homeDir = QDir::toNativeSeparators(QDir::homePath());
         where.startsWith(homeDir + QDir::separator()))
         where = QStringLiteral("~") + where.mid(homeDir.size());
+#endif
     QStringList parts{where};
     parts << tr("%n song(s)", nullptr, home.songs);
     if (home.collections.size() > 1)
