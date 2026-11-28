@@ -7,7 +7,7 @@
 #include <vector>
 
 class QAction;
-class QGroupBox;
+class QAbstractItemView;
 class QToolButton;
 class QGridLayout;
 class QLabel;
@@ -54,8 +54,14 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
-    QGroupBox* card(const QString& title, QListWidget** list, QPushButton** more = nullptr);
-    void fillSongs(QListWidget* list, const std::vector<HomeSong>& songs, const QString& empty);
+    // A section: a heading, the list, the grey line shown instead of an empty list, and an
+    // optional "Show all" button.
+    QWidget* card(const QString& title, QListWidget** list, QLabel** empty,
+                  QPushButton** more = nullptr);
+    void fillSongs(QListWidget* list, QLabel* emptyLabel, const std::vector<HomeSong>& songs,
+                   const QString& empty);
+    // The list as tall as its rows, or only the grey line when it has none.
+    void showList(QAbstractItemView* list, QLabel* emptyLabel, const QString& empty);
     void placeCards(); // two columns when there is room, else one
     const HomeWish* selectedWish() const;
     void updateWishButtons();
@@ -68,11 +74,16 @@ private:
     QLabel* summary_ = nullptr;
     QWidget* actions_ = nullptr;
     QGridLayout* grid_ = nullptr;
-    QGroupBox* openedCard_ = nullptr;
-    QGroupBox* addedCard_ = nullptr;
-    QGroupBox* todoCard_ = nullptr;
-    QGroupBox* booksCard_ = nullptr;
-    QGroupBox* wishesCard_ = nullptr;
+    QWidget* openedCard_ = nullptr;
+    QWidget* addedCard_ = nullptr;
+    QWidget* todoCard_ = nullptr;
+    QWidget* booksCard_ = nullptr;
+    QWidget* wishesCard_ = nullptr;
+    QLabel* openedEmpty_ = nullptr;
+    QLabel* addedEmpty_ = nullptr;
+    QLabel* todoEmpty_ = nullptr;
+    QLabel* booksEmpty_ = nullptr;
+    QLabel* wishesEmpty_ = nullptr;
     QListWidget* opened_ = nullptr;
     QListWidget* added_ = nullptr;
     QListWidget* todo_ = nullptr;

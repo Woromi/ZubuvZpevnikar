@@ -21,6 +21,7 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTreeWidget>
+#include <QGroupBox>
 #include <catch2/catch_test_macros.hpp>
 
 using A = AppTestAccess;
@@ -80,14 +81,20 @@ TEST_CASE("Home: the app starts on Home with the songbook's cards", "[app][home]
     REQUIRE(A::pages(w.window)->currentWidget() == static_cast<QWidget*>(w.page));
     CHECK(!w.page->showsWelcome());
     CHECK(A::activityBar(w.window)->button(ActivityBar::View::Home)->isChecked());
-    CHECK(A::homeSummary(*w.page)->text().contains(toQString(fixture.root())));
+    // The library's name, its folder on hovering; no frames, an empty section is one grey line.
+    CHECK(A::homeHeading(*w.page)->text() == toQString(fixture.root().filename()));
+    CHECK(A::homeHeading(*w.page)->toolTip() == toQString(fixture.root()));
+    CHECK(A::homeSummary(*w.page)->text().contains("song"));
+    CHECK(w.page->findChildren<QGroupBox*>().isEmpty());
 
     // To do: the song with its first note.
     CHECK(itemContaining(A::homeTodo(*w.page), "check the second verse") != nullptr);
     // No git on PATH in the tests: no dates, no Recently added card.
     CHECK(A::homeAddedCard(*w.page)->isHidden());
     // Nothing opened yet.
-    CHECK(A::homeOpened(*w.page)->item(0)->flags() == Qt::NoItemFlags);
+    CHECK(A::homeOpened(*w.page)->isHidden());
+    CHECK(A::homeOpenedEmpty(*w.page)->text() == "Songs you open are listed here.");
+    CHECK(!A::homeOpenedEmpty(*w.page)->isHidden());
 
     // The books, with their song and wish counts.
     QListWidgetItem* book = itemContaining(A::homeBooks(*w.page), "Home Book");

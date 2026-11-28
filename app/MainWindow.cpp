@@ -294,7 +294,6 @@ void MainWindow::createMenus() {
     scan->setToolTip(tr("Scan every song (or the ones shown) for what Tidy, Find Mistakes or "
                         "Make Smaller would change, keys, metadata; you decide song by song"));
     connect(scan, &QAction::triggered, this, [this] { songbookCheck_->start(); });
-    // Home's actions row: the same actions.
     QAction* newBook =
         new QAction(QIcon::fromTheme(QStringLiteral("document-new")), tr("New Song&book…"), this);
     newBook->setToolTip(tr("Make a new songbook on the Songbooks page"));
@@ -305,7 +304,9 @@ void MainWindow::createMenus() {
     });
     open->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
     library->addAction(newBook);
-    for (QAction* action : {import, newSongAction, newBook, scan, open})
+    // Home's row: the actions on songs only (New Songbook is on the Songbooks page, the library
+    // is switched from the File menu).
+    for (QAction* action : {import, newSongAction, scan})
         homePage_->addQuickAction(action);
     // The Songs view's heading has the same actions as buttons.
     listPage_->addHeaderAction(newSongAction);

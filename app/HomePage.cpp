@@ -7,7 +7,7 @@
 #include <QApplication>
 #include <QFont>
 #include <QGridLayout>
-#include <QGroupBox>
+#include <QPalette>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -30,12 +30,42 @@ constexpr int pathRole = Qt::UserRole;
 constexpr int idRole = Qt::UserRole + 1;
 constexpr int wishRole = Qt::UserRole + 2; // index into wishList_, -1 for a book row
 
-// A list as tall as its rows (the page scrolls, not the card).
-void fitHeight(QListWidget* list) {
+// A list as tall as its rows (the page scrolls, not the section).
+void fitHeight(QAbstractItemView* list, int rows) {
     int height = 2 * list->frameWidth();
-    for (int i = 0; i < list->count(); ++i)
+    for (int i = 0; i < rows; ++i)
         height += list->sizeHintForRow(i);
     list->setFixedHeight(std::max(height, list->fontMetrics().height() + 8));
+}
+
+// Lists on the page's own background, without a frame: the headings group them.
+void makePlain(QAbstractItemView* list) {
+    list->setFrameShape(QFrame::NoFrame);
+    QPalette palette = list->palette();
+    palette.setColor(QPalette::Base, Qt::transparent);
+    list->setPalette(palette);
+    list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list->setTextElideMode(Qt::ElideRight);
+    list->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+// A section's heading: bold, a little larger than the text.
+QLabel* sectionHeading(const QString& text, QWidget* parent) {
+    auto* label = new QLabel(text, parent);
+    QFont font = label->font();
+    font.setBold(true);
+    font.setPointSizeF(font.pointSizeF() * 1.15);
+    label->setFont(font);
+    return label;
+}
+
+// The grey line an empty section shows instead of its list.
+QLabel* emptyLine(QWidget* parent) {
+    auto* label = new QLabel(parent);
+    label->setForegroundRole(QPalette::PlaceholderText);
+    label->setWordWrap(true);
+    return label;
 }
 
 } // namespace
@@ -58,10 +88,11 @@ HomePage::HomePage(QWidget* parent) : QWidget(parent) {
     font.setBold(true);
     font.setPointSizeF(font.pointSizeF() * 1.6);
     heading_->setFont(font);
+    heading_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     summary_ = new QLabel(home_);
     summary_->setObjectName(QStringLiteral("homeSummary"));
     summary_->setWordWrap(true);
-    summary_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    summary_->setForegroundRole(QPalette::PlaceholderText);
     actions_ = new QWidget(home_);
     auto* actionsLayout = new QHBoxLayout(actions_);
     actionsLayout->setContentsMargins(0, 0, 0, 0);
@@ -70,22 +101,27 @@ HomePage::HomePage(QWidget* parent) : QWidget(parent) {
     layout->addWidget(summary_);
     layout->addWidget(actions_);
 
-    openedCard_ = card(tr("Continue editing"), &opened_);
-    addedCard_ = card(tr("Recently added"), &added_, &addedMore_);
-    todoCard_ = card(tr("To do", "Home: songs with TODO notes"), &todo_, &todoMore_);
-    booksCard_ = card(tr("Songbooks"), &books_);
+    openedCard_ = card(tr("Continue editing"), &opened_, &openedEmpty_);
+    addedCard_ = card(tr("Recently added"), &added_, &addedEmpty_, &addedMore_);
+    todoCard_ = card(tr("To do", "Home: songs with TODO notes"), &todo_, &todoEmpty_, &todoMore_);
+    booksCard_ = card(tr("Songbooks"), &books_, &booksEmpty_);
 
-    wishesCard_ = new QGroupBox(tr("Wishes"), home_);
-    wishesCard_->setToolTip(tr("Songs wanted in the songbooks: the % TODO: lines of their song "
-                               "lists"));
+    wishesCard_ = new QWidget(home_);
     auto* wishLayout = new QVBoxLayout(wishesCard_);
+    wishLayout->setContentsMargins(0, 0, 0, 0);
+    wishLayout->setSpacing(4);
+    QLabel* wishHeading = sectionHeading(tr("Wishes"), wishesCard_);
+    wishHeading->setToolTip(tr("Songs wanted in the songbooks: the % TODO: lines of their song "
+                               "lists"));
+    wishLayout->addWidget(wishHeading);
     wishes_ = new QTreeWidget(wishesCard_);
     wishes_->setObjectName(QStringLiteral("homeWishes"));
     wishes_->setHeaderHidden(true);
     wishes_->setRootIsDecorated(false); // one flat list
-    wishes_->setMinimumHeight(200);
-    wishes_->setMaximumHeight(360);
+    makePlain(wishes_);
     wishLayout->addWidget(wishes_);
+    wishesEmpty_ = emptyLine(wishesCard_);
+    wishLayout->addWidget(wishesEmpty_);
     auto* wishButtons = new QHBoxLayout;
     wishSearch_ = new QPushButton(tr("Find Online"), wishesCard_);
     wishSearch_->setToolTip(tr("Search the web for the song's chords (opens the browser)"));
@@ -132,7 +168,8 @@ HomePage::HomePage(QWidget* parent) : QWidget(parent) {
     wishLayout->addLayout(wishButtons);
 
     grid_ = new QGridLayout;
-    grid_->setSpacing(12);
+    grid_->setHorizontalSpacing(32);
+    grid_->setVerticalSpacing(20);
     layout->addLayout(grid_);
     layout->addStretch(1);
     scroll->setWidget(home_);
@@ -207,17 +244,19 @@ HomePage::HomePage(QWidget* parent) : QWidget(parent) {
     showWelcome();
 }
 
-QGroupBox* HomePage::card(const QString& title, QListWidget** list, QPushButton** more) {
-    auto* box = new QGroupBox(title, home_);
+QWidget* HomePage::card(const QString& title, QListWidget** list, QLabel** empty,
+                        QPushButton** more) {
+    auto* box = new QWidget(home_);
     auto* layout = new QVBoxLayout(box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+    layout->addWidget(sectionHeading(title, box));
     *list = new QListWidget(box);
-    (*list)->setFrameShape(QFrame::NoFrame);
-    (*list)->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    (*list)->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    (*list)->setTextElideMode(Qt::ElideRight);
+    makePlain(*list);
     (*list)->viewport()->setCursor(Qt::PointingHandCursor);
-    (*list)->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     layout->addWidget(*list);
+    *empty = emptyLine(box);
+    layout->addWidget(*empty);
     if (more) {
         *more = new QPushButton(box);
         (*more)->setFlat(true);
@@ -244,8 +283,8 @@ void HomePage::addQuickAction(QAction* action) {
     layout->insertWidget(layout->count() - 1, button);
 }
 
-void HomePage::fillSongs(QListWidget* list, const std::vector<HomeSong>& songs,
-                         const QString& empty) {
+void HomePage::fillSongs(QListWidget* list, QLabel* emptyLabel,
+                         const std::vector<HomeSong>& songs, const QString& empty) {
     list->clear();
     for (const HomeSong& song : songs) {
         QString text = song.title;
@@ -257,15 +296,21 @@ void HomePage::fillSongs(QListWidget* list, const std::vector<HomeSong>& songs,
         item->setData(pathRole, toQString(song.path));
         item->setToolTip(toQString(song.path));
     }
-    if (songs.empty()) {
-        auto* item = new QListWidgetItem(empty, list);
-        item->setFlags(Qt::NoItemFlags);
-    }
-    fitHeight(list);
+    showList(list, emptyLabel, empty);
+}
+
+void HomePage::showList(QAbstractItemView* list, QLabel* emptyLabel, const QString& empty) {
+    const int rows = list->model()->rowCount();
+    list->setVisible(rows > 0);
+    emptyLabel->setText(empty);
+    emptyLabel->setVisible(rows == 0);
+    fitHeight(list, rows);
 }
 
 void HomePage::setData(const HomeData& home) {
+    // The library's name; where it is, on hovering.
     heading_->setText(toQString(home.root.filename()));
+    heading_->setToolTip(toQString(home.root));
     QStringList parts;
     parts << tr("%n song(s)", nullptr, home.songs);
     if (home.collections.size() > 1)
@@ -274,15 +319,15 @@ void HomePage::setData(const HomeData& home) {
     parts << tr("%n songbook(s)", nullptr, static_cast<int>(home.books.size()));
     if (home.uncommitted > 0)
         parts << tr("%n song(s) not committed yet", nullptr, home.uncommitted);
-    summary_->setText(toQString(home.root) + QLatin1Char('\n') + parts.join(QStringLiteral(" · ")));
+    summary_->setText(parts.join(QStringLiteral(" · ")));
 
-    fillSongs(opened_, home.opened, tr("Songs you open are listed here."));
-    fillSongs(added_, home.added, tr("No song added in the last 30 days."));
+    fillSongs(opened_, openedEmpty_, home.opened, tr("Songs you open are listed here."));
+    fillSongs(added_, addedEmpty_, home.added, tr("No song added in the last 30 days."));
     addedCard_->setVisible(home.datesKnown);
     addedMore_->setText(tr("Show all %n recently added…", nullptr, home.addedTotal));
     addedMore_->setVisible(home.addedTotal > static_cast<int>(home.added.size()));
     placeCards();
-    fillSongs(todo_, home.todo, tr("No song has a TODO note."));
+    fillSongs(todo_, todoEmpty_, home.todo, tr("No song has a TODO note."));
     todoMore_->setText(tr("Show all %n with TODOs…", nullptr, home.todoTotal));
     todoMore_->setVisible(home.todoTotal > static_cast<int>(home.todo.size()));
 
@@ -302,12 +347,7 @@ void HomePage::setData(const HomeData& home) {
         item->setData(idRole, book.id);
         item->setToolTip(book.id);
     }
-    if (home.books.empty()) {
-        auto* item =
-            new QListWidgetItem(tr("No songbooks yet: make one on the Songbooks page."), books_);
-        item->setFlags(Qt::NoItemFlags);
-    }
-    fitHeight(books_);
+    showList(books_, booksEmpty_, tr("No songbooks yet: make one on the Songbooks page."));
 
     // Wishes: one flat list, the wish list's then any still in a book (marked "in <book>"). A
     // refresh keeps the chosen wish (by its book and line) and where the page is scrolled.
@@ -339,10 +379,13 @@ void HomePage::setData(const HomeData& home) {
                 break;
             }
         }
-    if (wishList_.empty()) {
-        auto* item = new QTreeWidgetItem(wishes_, {tr("No wishes: Add Wish… writes one.")});
-        item->setData(0, wishRole, -1);
-        item->setFlags(Qt::NoItemFlags);
+    showList(wishes_, wishesEmpty_, tr("No wishes: Add Wish… writes one."));
+    // Long wish lists scroll inside their section.
+    if (wishes_->height() > 360) {
+        wishes_->setFixedHeight(360);
+        wishes_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    } else {
+        wishes_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     }
     updateWishButtons();
     stack_->setCurrentIndex(1);

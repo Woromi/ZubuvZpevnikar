@@ -86,6 +86,8 @@ struct AppTestAccess {
     static QPushButton* homeWishOpen(HomePage& p) { return p.wishOpen_; }
     static QWidget* homeAddedCard(HomePage& p) { return p.addedCard_; }
     static QLabel* homeSummary(HomePage& p) { return p.summary_; }
+    static QLabel* homeHeading(HomePage& p) { return p.heading_; }
+    static QLabel* homeOpenedEmpty(HomePage& p) { return p.openedEmpty_; }
     // ---- LibraryDialog
     static QLineEdit* cloneUrl(LibraryDialog& d) { return d.url_; }
     static QLineEdit* cloneFolder(LibraryDialog& d) { return d.folder_; }
