@@ -1,0 +1,13 @@
+2824b0bTomáš Čech1795895150two
+
+songs/chords/Jolene/Jolene.tex
+562822cTomáš Čech1795895150one
+
+songs/chords/Jolene/Jolene.tex
+f066ae3Tomáš Čech1795895150Úpravy, čeština ěščř
+
+songs/chords/Jolene/Jolene.tex
+32b5872Tomáš Čech1795895150První verze
+
+songbooks/velky.tex
+songs/chords/Jolene/Jolene.tex

@@ -10,6 +10,7 @@ add_library(zub_core STATIC
     src/fretboard.cpp
     src/json.cpp
     src/latex.cpp
+    src/gitrepo.cpp
     src/library.cpp
     src/midi.cpp
     src/midibend.cpp
