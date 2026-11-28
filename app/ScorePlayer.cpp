@@ -27,17 +27,21 @@ void ScorePlayer::ensurePlayer() {
             // Seek before the first sound, not after it.
             const qint64 start = std::exchange(pendingStartMs_, -1);
             player_->setPosition(start);
+            muteUntilAt(start);
             player_->play();
         }
     });
-    // A jump: the output stays muted until the player plays from the new place (else a moment of
-    // what was buffered before it is heard).
+    // A jump (or a start past 0): the player first plays a moment from before the new place
+    // (heard, and reported as its position). The output stays muted and positionMs() says
+    // nothing until it reports a position at or past the target. Not the target itself: that is
+    // what setPosition announces at once, before the player has moved.
     muteGuard_ = new QTimer(this);
     muteGuard_->setSingleShot(true);
-    muteGuard_->setInterval(300);
+    muteGuard_->setInterval(600);
     connect(muteGuard_, &QTimer::timeout, this, &ScorePlayer::unmute);
     connect(player_, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
-        if (mutedUntil_ >= 0 && position >= mutedUntil_ - 20 && position <= mutedUntil_ + 250)
+        if (mutedUntil_ >= 0 && position != mutedUntil_ && position >= mutedUntil_ - 5 &&
+            position <= mutedUntil_ + 400)
             unmute();
     });
     connect(player_, &QMediaPlayer::errorOccurred, this,
@@ -56,15 +60,17 @@ void ScorePlayer::play(const std::filesystem::path& file, qint64 startMs) {
     // new place plays; stopping and starting again let a moment of the old place through.
     if (loaded && player_->playbackState() == QMediaPlayer::PlayingState) {
         pendingStartMs_ = -1;
-        muteUntilAt(std::max<qint64>(0, startMs));
         player_->setPosition(std::max<qint64>(0, startMs));
+        muteUntilAt(std::max<qint64>(0, startMs)); // after: setPosition announces the target
         return;
     }
     player_->stop();
     pendingStartMs_ = startMs > 0 && !loaded ? startMs : -1;
     player_->setSource(url);
-    if (startMs > 0 && loaded)
+    if (startMs > 0 && loaded) {
         player_->setPosition(startMs);
+        muteUntilAt(startMs);
+    }
     if (startMs <= 0 || loaded)
         player_->play();
 }
@@ -90,7 +96,8 @@ void ScorePlayer::stop() {
 }
 
 qint64 ScorePlayer::positionMs() const {
-    return player_ && pendingStartMs_ < 0 ? player_->position() : -1;
+    // Not while a start or jump has not arrived yet (see muteUntilAt).
+    return player_ && pendingStartMs_ < 0 && mutedUntil_ < 0 ? player_->position() : -1;
 }
 
 bool ScorePlayer::isPlaying() const {

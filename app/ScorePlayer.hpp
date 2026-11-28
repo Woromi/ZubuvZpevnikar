@@ -21,7 +21,7 @@ public:
     virtual void stop();
     virtual bool isPlaying() const;
     // Where the audio is in milliseconds; -1 while nothing plays yet (a start position is
-    // pending until the file is loaded).
+    // pending until the file is loaded, or a start or jump has not arrived: muteUntilAt).
     virtual qint64 positionMs() const;
 
 signals:
