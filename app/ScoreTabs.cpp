@@ -459,6 +459,14 @@ bool ScoreTabs::anyScoreModified() const {
         scoreTabs_, [](const ScoreTab& tab) { return tab.editor && tab.editor->isModified(); });
 }
 
+std::vector<SongEditor*> ScoreTabs::scoreEditors() const {
+    std::vector<SongEditor*> editors;
+    for (const ScoreTab& tab : scoreTabs_)
+        if (tab.editor)
+            editors.push_back(tab.editor.data());
+    return editors;
+}
+
 SongEditor* ScoreTabs::scoreEditor(const std::string& name) const {
     const int tab = scoreTabIndex(name);
     return tab > 0 ? scoreTabs_[static_cast<std::size_t>(tab - 1)].editor.data() : nullptr;

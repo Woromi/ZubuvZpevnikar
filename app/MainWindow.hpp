@@ -55,6 +55,7 @@ class SongbookSorter;
 class SongbooksPage;
 class BookAdder;
 class HomePage;
+class GitPage;
 class QUrl;
 class SongFilterProxy;
 class SongTableModel;
@@ -109,6 +110,12 @@ private:
     void switchView(ActivityBar::View view);            // the switch itself, no history
     std::optional<ActivityBar::View> currentView() const; // nullopt before any view is shown
     void openSettings(); // File → Settings…, the bar's gear
+    // The Git view: shown for a library that is a git repository (and git installed) unless
+    // Settings hides it; never for any other folder.
+    bool gitAvailable() const;
+    void updateGitPage();
+    int unsavedFileCount() const; // the song, its scores, a book's LaTeX with unsaved edits
+    bool saveAll();               // saves them all; false when one could not be saved
     // Build files (buildfiles): the song preview's LilyPond scores and the songbooks' work dirs.
     qint64 buildFilesSize() const;
     qint64 deleteBuildFiles(); // what no running build uses; returns buildFilesSize()
@@ -238,6 +245,9 @@ private:
     ActivityBar* activityBar_ = nullptr;
     QWidget* songPage_ = nullptr;
     SongbooksPage* songbooksPage_ = nullptr; // the songbook assembler
+    GitPage* gitPage_ = nullptr;             // the Git view (a git library only)
+    QAction* gitViewAction_ = nullptr;       // View > Git
+    std::vector<QAction*> gitMenuActions_;   // Library > Download, Publish, ... (with the page)
     HomePage* homePage_ = nullptr;           // Home: the start page (the welcome panel without a songbook)
     QTimer* homeTimer_ = nullptr;
     BookAdder* bookAdder_ = nullptr;         // Add to Songbooks…

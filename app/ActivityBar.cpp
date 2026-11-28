@@ -38,6 +38,14 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonG
               keytips::withKey(tr("Song Editor"), appkeys::songEditor()));
     addButton(View::Songbooks, icon(this, "view-media-playlist", QStyle::SP_DirIcon),
               keytips::withKey(tr("Songbooks"), appkeys::songbooks()));
+    QToolButton* git = addButton(
+        View::Git,
+        QIcon::fromTheme(QStringLiteral("vcs-commit"),
+                         QIcon::fromTheme(QStringLiteral("folder-git"),
+                                          style()->standardIcon(QStyle::SP_DriveNetIcon))),
+        keytips::withKey(tr("Git: publish your changes, download others'"), appkeys::git()));
+    git->setObjectName(QStringLiteral("activityGit"));
+    git->hide();
     layout->addStretch(1);
 
     settings_ = new QToolButton(this);
@@ -73,6 +81,10 @@ void ActivityBar::setCurrent(View view) {
 
 void ActivityBar::setSongEnabled(bool open) {
     group_->button(static_cast<int>(View::Song))->setEnabled(open);
+}
+
+void ActivityBar::setGitVisible(bool visible) {
+    group_->button(static_cast<int>(View::Git))->setVisible(visible);
 }
 
 QToolButton* ActivityBar::button(View view) const {

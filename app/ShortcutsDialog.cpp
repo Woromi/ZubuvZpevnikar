@@ -113,6 +113,9 @@ ShortcutsDialog::ShortcutsDialog(const QMenuBar* menus, QWidget* parent) : QDial
          {tr("Add songs to a songbook"), tr("Drag them from Add Songs onto the songbook")},
          {tr("Remove songs from a songbook (Ctrl+Z brings them back)"), keys({Qt::Key_Delete})},
          {tr("Go to a change in Tidy's list"), tr("Double-click it")}},
+        {{tr("Git page"), {}},
+         {tr("Commit and Push (in the message field)"), keys({Qt::CTRL | Qt::Key_Return})},
+         {tr("Open a song"), tr("Double-click it")}},
     };
     for (const auto& section : sections) {
         heading(section.front().first);

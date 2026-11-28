@@ -19,6 +19,9 @@
 #include "LibraryDialog.hpp"
 #include "NewSongDialog.hpp"
 #include "PreviewPane.hpp"
+#include "GitPage.hpp"
+#include "GitProcess.hpp"
+#include "GitRunner.hpp"
 #include "PreviewRunner.hpp"
 #include "ScoreTabs.hpp"
 #include "SettingsDialog.hpp"
@@ -126,6 +129,7 @@ const auto languageKey = QStringLiteral("ui/language");
 const auto soundfontKey = QStringLiteral("playback/soundfont"); // read by findSoundTools
 const auto songSplitterKey = QStringLiteral("window/songSplitter");
 const auto showPreviewKey = QStringLiteral("window/showPreview");
+const auto showGitPageKey = QStringLiteral("git/showPage");
 
 } // namespace
 
@@ -304,6 +308,26 @@ void MainWindow::createMenus() {
     });
     open->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
     library->addAction(newBook);
+    // The Git page's actions (a git library only). From another page they show the Git page
+    // first: what would be committed is seen before anything is.
+    gitMenuActions_.push_back(library->addSeparator());
+    const auto gitAction = [this, library](const QString& text, auto pageAction) {
+        QAction* action = library->addAction(text);
+        connect(action, &QAction::triggered, this, [this, pageAction] {
+            if (pages_->currentWidget() != gitPage_) {
+                showView(ActivityBar::View::Git);
+                return;
+            }
+            if (QAction* target = (gitPage_->*pageAction)(); target->isEnabled())
+                target->trigger();
+        });
+        gitMenuActions_.push_back(action);
+    };
+    gitAction(tr("Pu&ll", "git"), &GitPage::downloadAction);
+    gitAction(tr("Commit and &Push", "git"), &GitPage::publishAction);
+    gitAction(tr("&Commit", "git"), &GitPage::commitOnlyAction);
+    for (QAction* action : gitMenuActions_)
+        action->setVisible(false);
     // Home's row: the actions on songs only (New Songbook is on the Songbooks page, the library
     // is switched from the File menu).
     for (QAction* action : {import, newSongAction, scan})
@@ -326,6 +350,8 @@ void MainWindow::createMenus() {
     songViewAction_ = addView(tr("Song &Editor"), {appkeys::songEditor()}, ActivityBar::View::Song);
     addView(tr("Song&books"), {appkeys::songbooks(), QKeySequence(QStringLiteral("Ctrl+B"))},
             ActivityBar::View::Songbooks);
+    gitViewAction_ = addView(tr("&Git"), {appkeys::git()}, ActivityBar::View::Git);
+    gitViewAction_->setVisible(false);
     view->addSeparator();
     // The editors' text size (songs, scores, the songbook's LaTeX, Changes).
     const auto textSize = [this, view](const QString& text, QKeySequence::StandardKey key,
@@ -609,6 +635,31 @@ void MainWindow::createCentralWidget() {
     pages_->addWidget(songbooksPage_);
     homePage_ = new HomePage(pages_);
     pages_->addWidget(homePage_);
+    GitPage::Hooks gitHooks;
+    gitHooks.unsavedCount = [this] { return unsavedFileCount(); };
+    gitHooks.saveAll = [this] { return saveAll(); };
+    gitHooks.openFile = [this](const std::filesystem::path& path) {
+        if (openExistingSong(path))
+            showView(ActivityBar::View::Song);
+    };
+    gitHooks.libraryChanged = [this] {
+        // New songs and books from the server: read the library again (open editors reload
+        // their files themselves).
+        reloadSongbook();
+    };
+    gitHooks.songTitle = [this](const std::filesystem::path& path) -> std::pair<QString, QString> {
+        for (int row = 0; row < model_->rowCount(); ++row)
+            if (const zub::SongEntry* song = model_->song(row); song && song->path == path)
+                return {toQString(zub::latex::toDisplayText(song->meta.title)),
+                        toQString(zub::latex::toDisplayText(song->meta.value("by")))};
+        return {};
+    };
+    gitHooks.committed = [this] {
+        if (!songbookRoot_.empty())
+            songDates_->start(songbookRoot_);
+    };
+    gitPage_ = new GitPage(std::move(gitHooks), pages_);
+    pages_->addWidget(gitPage_);
     WelcomePage* welcome = homePage_->welcome();
     connect(welcome, &WelcomePage::chooseRequested, this, &MainWindow::chooseSongbookFolder);
     connect(welcome, &WelcomePage::retryRequested, this, [this](const QString& path) {
@@ -819,6 +870,7 @@ bool MainWindow::openSongbook(const std::filesystem::path& path, OpenOptions opt
 
     model_->setSongs(std::move(library->songs));
     songDates_->start(root); // the dates arrive later (git, in the background)
+    updateGitPage();
     const auto collections = zub::collections(root); // Chords, Tin whistle, …
     listPage_->setCollections(collections);
     songbooksPage_->setCollections(collections);
@@ -857,6 +909,8 @@ std::optional<ActivityBar::View> MainWindow::currentView() const {
         return View::Song;
     if (page == songbooksPage_)
         return View::Songbooks;
+    if (page == gitPage_)
+        return View::Git;
     return std::nullopt;
 }
 
@@ -875,6 +929,8 @@ void MainWindow::switchView(ActivityBar::View view) {
     using View = ActivityBar::View;
     if (view == View::Song && !editor_)
         view = View::Songs;
+    if (view == View::Git && !gitAvailable())
+        view = View::Home;
     if (view == View::Songbooks) {
         if (songbookRoot_.empty()) { // nothing to assemble from: stay where we are
             activityBar_->setCurrent(pages_->currentWidget() == songPage_   ? View::Song
@@ -900,6 +956,7 @@ void MainWindow::switchView(ActivityBar::View view) {
     }
     pages_->setCurrentWidget(view == View::Songs  ? static_cast<QWidget*>(listPage_)
                              : view == View::Song ? songPage_
+                             : view == View::Git  ? static_cast<QWidget*>(gitPage_)
                                                   : static_cast<QWidget*>(songbooksPage_));
     activityBar_->setCurrent(view);
     updateWindowTitle();
@@ -2337,6 +2394,9 @@ void MainWindow::openSettings() {
     state.keepBuildFiles = buildfiles::keep();
     state.buildFilesBytes = buildFilesSize();
     state.deleteBuildFiles = [this] { return deleteBuildFiles(); };
+    state.gitInstalled = !gitprocess::program().isEmpty() && !songbookRoot_.empty();
+    state.gitRepository = !songbookRoot_.empty() && zub::git::isRepository(songbookRoot_);
+    state.showGitPage = settings.value(showGitPageKey, true).toBool();
 
     SettingsDialog dialog(state, this);
     if (dialog.exec() != QDialog::Accepted)
@@ -2366,12 +2426,88 @@ void MainWindow::openSettings() {
                                  tr("The application menu entry %1 could not be changed.")
                                      .arg(desktopintegration::entryPath()));
     }
+    if (dialog.showGitPage() != state.showGitPage) {
+        settings.setValue(showGitPageKey, dialog.showGitPage());
+        updateGitPage();
+    }
+    if (dialog.keepHistory()) {
+        auto* init = new GitRunner(this);
+        connect(init, &GitRunner::finished, this,
+                [this, init, root = songbookRoot_](const GitRunner::Result& result) {
+                    init->deleteLater();
+                    if (!result.ok) {
+                        QMessageBox::warning(this, tr("Settings"),
+                                             tr("git init failed:\n%1")
+                                                 .arg(QString::fromUtf8(result.error).trimmed()));
+                        return;
+                    }
+                    if (root == songbookRoot_) {
+                        updateGitPage();
+                        songDates_->start(root);
+                    }
+                });
+        init->run(QStringLiteral("init"), {zub::git::initCommand(songbookRoot_)});
+    }
     if (dialog.keepBuildFiles() != state.keepBuildFiles) {
         buildfiles::setKeep(dialog.keepBuildFiles());
         // A running build drops its own when it ends (the setting is read then).
         if (!dialog.keepBuildFiles())
             deleteBuildFiles();
     }
+}
+
+bool MainWindow::gitAvailable() const {
+    return !songbookRoot_.empty() && QSettings{}.value(showGitPageKey, true).toBool() &&
+           zub::git::isRepository(songbookRoot_) && !gitprocess::program().isEmpty();
+}
+
+void MainWindow::updateGitPage() {
+    const bool available = gitAvailable();
+    activityBar_->setGitVisible(available);
+    gitViewAction_->setVisible(available);
+    for (QAction* action : gitMenuActions_)
+        action->setVisible(available);
+    gitPage_->setLibrary(available ? songbookRoot_ : std::filesystem::path());
+    if (!available && pages_->currentWidget() == gitPage_)
+        switchView(ActivityBar::View::Home);
+}
+
+int MainWindow::unsavedFileCount() const {
+    int count = 0;
+    if (editor_ && editor_->isModified())
+        ++count;
+    if (editor_)
+        for (const SongEditor* score : scores_->scoreEditors())
+            if (score->isModified())
+                ++count;
+    if (!songbooksPage_->bookWithUnsavedLatex().isEmpty())
+        ++count;
+    return count;
+}
+
+bool MainWindow::saveAll() {
+    bool ok = true;
+    std::vector<SongEditor*> editors;
+    if (editor_) {
+        editors.push_back(editor_);
+        for (SongEditor* score : scores_->scoreEditors())
+            editors.push_back(score);
+    }
+    for (SongEditor* editor : editors) {
+        if (!editor->isModified())
+            continue;
+        if (auto saved = editor->save(); !saved) {
+            QMessageBox::warning(this,
+                                 editor == editor_ ? tr("Cannot save song") : tr("Cannot save score"),
+                                 saved.error());
+            ok = false;
+        } else if (*saved != SongEditor::SaveResult::Saved) {
+            ok = false;
+        }
+    }
+    if (!songbooksPage_->bookWithUnsavedLatex().isEmpty() && !songbooksPage_->saveUnsavedLatex())
+        ok = false;
+    return ok;
 }
 
 qint64 MainWindow::buildFilesSize() const {

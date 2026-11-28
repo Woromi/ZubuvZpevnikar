@@ -1,5 +1,6 @@
 #include "LibraryDialog.hpp"
 
+#include "GitProcess.hpp"
 #include "ProcessTree.hpp"
 
 #include "convert.hpp"
@@ -131,7 +132,7 @@ QString LibraryDialog::defaultUrl() {
 }
 
 QString LibraryDialog::git() {
-    return QStandardPaths::findExecutable(QStringLiteral("git"));
+    return gitprocess::program();
 }
 
 QString LibraryDialog::folder() const {
@@ -213,19 +214,7 @@ void LibraryDialog::startGit(const QStringList& arguments, const QString& workin
     process_ = new QProcess(this);
     process_->setProcessChannelMode(QProcess::MergedChannels);
     processtree::prepare(process_);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"),
-                       QStringLiteral("0")); // no password prompt
-    environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
-    // Started from a git hook or a shell with these set, git init and clone would work on another
-    // repository than the chosen folder.
-    for (const char* name : {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
-                             "GIT_OBJECT_DIRECTORY"})
-        environment.remove(QString::fromLatin1(name));
-    // ssh must not wait for a passphrase or a host key answer nobody sees.
-    if (!environment.contains(QStringLiteral("GIT_SSH_COMMAND")))
-        environment.insert(QStringLiteral("GIT_SSH_COMMAND"), QStringLiteral("ssh -o BatchMode=yes"));
-    process_->setProcessEnvironment(environment);
+    process_->setProcessEnvironment(gitprocess::environment());
     connect(process_, &QProcess::readyRead, this, [this] {
         // git's progress rewrites its line with \r: the last one goes to the status line. A line
         // (and a UTF-8 sequence) can end in the next chunk.

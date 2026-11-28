@@ -39,6 +39,9 @@ inline QKeySequence songEditor() {
 inline QKeySequence songbooks() {
     return QKeySequence(Qt::CTRL | Qt::Key_3);
 }
+inline QKeySequence git() {
+    return QKeySequence(Qt::CTRL | Qt::Key_4);
+}
 inline QKeySequence settings() {
     return QKeySequence(Qt::CTRL | Qt::Key_Comma);
 }

@@ -1,12 +1,11 @@
 #include "SongDatesRunner.hpp"
 
+#include "GitProcess.hpp"
 #include "ProcessTree.hpp"
-
 #include "convert.hpp"
 
 #include <QFileInfo>
 #include <QProcess>
-#include <QProcessEnvironment>
 #include <QStringList>
 
 SongDatesRunner::SongDatesRunner(QObject* parent) : QObject(parent) {}
@@ -56,14 +55,7 @@ void SongDatesRunner::run(Stage stage) {
     auto* process = new QProcess(this);
     process_ = process;
     process->setProcessChannelMode(QProcess::SeparateChannels);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    // Started from a git hook or a shell with these set, git would read another repository
-    // than -C names.
-    for (const char* name : {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
-                             "GIT_OBJECT_DIRECTORY"})
-        environment.remove(QString::fromLatin1(name));
-    process->setProcessEnvironment(environment);
+    process->setProcessEnvironment(gitprocess::environment());
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
         if (process == process_ && error == QProcess::FailedToStart)
             fail();

@@ -79,6 +79,8 @@ public:
     void newSongbook(); // New Songbook… (asks)
     // The book (id) whose LaTeX tab has unsaved edits, "" none: others must not write it.
     QString bookWithUnsavedLatex() const;
+    // Saves the LaTeX tab's unsaved edits (as its Save does); false when they are still unsaved.
+    bool saveUnsavedLatex();
     bool buildingPdf() const; // a book's PDF is being built (its work dir is in use)
     void showOverview();
     // View > Rebuild Preview (Ctrl+R) here: the Preview tab, built.

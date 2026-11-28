@@ -20,6 +20,10 @@
         <translation>Zpěvníky</translation>
     </message>
     <message>
+        <source>Git: publish your changes, download others&apos;</source>
+        <translation>Git: publikovat vaše změny, stáhnout změny ostatních</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Nastavení</translation>
     </message>
@@ -329,6 +333,335 @@ Použijte vestavěný.</translation>
     <message>
         <source>%1: click stages the note (one per string), double-click inserts everything staged. Insert: %2, Clear: %3.</source>
         <translation>%1: klik připraví notu (jednu na strunu), dvojklik vloží vše připravené. Vložit: %2, Vymazat: %3.</translation>
+    </message>
+</context>
+<context>
+    <name>GitPage</name>
+    <message>
+        <source>new</source>
+        <comment>a changed file</comment>
+        <translation>nový</translation>
+    </message>
+    <message>
+        <source>edited</source>
+        <comment>a changed file</comment>
+        <translation>upravený</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <comment>a changed file</comment>
+        <translation>smazaný</translation>
+    </message>
+    <message>
+        <source>renamed</source>
+        <comment>a changed file</comment>
+        <translation>přejmenovaný</translation>
+    </message>
+    <message>
+        <source>conflict</source>
+        <comment>a changed file</comment>
+        <translation>konflikt</translation>
+    </message>
+    <message>
+        <source>Songs</source>
+        <translation>Písně</translation>
+    </message>
+    <message>
+        <source>Songbooks</source>
+        <translation>Zpěvníky</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <comment>files that are no songs or songbooks</comment>
+        <translation>Ostatní</translation>
+    </message>
+    <message>
+        <source>Pu&amp;ll</source>
+        <translation>Pu&amp;ll</translation>
+    </message>
+    <message>
+        <source>Commit and &amp;Push</source>
+        <translation>Commit a &amp;push</translation>
+    </message>
+    <message>
+        <source>Commit the checked files without pushing them</source>
+        <translation>Zapsat (commit) zaškrtnuté soubory bez pushnutí</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>Set Server…</source>
+        <translation>Nastavit server…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>Zrušeno.</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Podrobnosti</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zavřít</translation>
+    </message>
+    <message>
+        <source>Save All</source>
+        <translation>Uložit vše</translation>
+    </message>
+    <message>
+        <source>What changed</source>
+        <translation>Co se změnilo</translation>
+    </message>
+    <message>
+        <source>&amp;Message:</source>
+        <translation>&amp;Zpráva:</translation>
+    </message>
+    <message>
+        <source>Nothing changed since the last commit.</source>
+        <translation>Od posledního commitu se nic nezměnilo.</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Datum</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>Zpráva</translation>
+    </message>
+    <message>
+        <source>Open Song</source>
+        <translation>Otevřít píseň</translation>
+    </message>
+    <message>
+        <source>Changed Files</source>
+        <translation>Změněné soubory</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>Historie</translation>
+    </message>
+    <message>
+        <source>git could not read this library&apos;s state.</source>
+        <translation>git nedokázal přečíst stav této knihovny.</translation>
+    </message>
+    <message>
+        <source>not pushed</source>
+        <translation>nepushnuto</translation>
+    </message>
+    <message>
+        <source>&amp;Push</source>
+        <translation>&amp;Push</translation>
+    </message>
+    <message>
+        <source>Commit the checked files and push them (git fetch, git commit, git push)</source>
+        <translation>Zapsat (commit) zaškrtnuté soubory a pushnout je (git fetch, git commit, git push)</translation>
+    </message>
+    <message>
+        <source>Push the commits the server does not have yet</source>
+        <translation>Pushnout commity, které server ještě nemá</translation>
+    </message>
+    <message>
+        <source>Pull what others pushed (git fetch, git merge --ff-only)</source>
+        <translation>Stáhnout, co pushnuli ostatní (git fetch, git merge --ff-only)</translation>
+    </message>
+    <message>
+        <source>This branch has no upstream to pull from</source>
+        <translation>Tato větev nemá upstream, ze kterého by šlo pullnout</translation>
+    </message>
+    <message>
+        <source>Not pushed yet</source>
+        <translation>Zatím nepushnuto</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n commit(s) to push</source>
+        <translation>
+            <numerusform>Čeká na push: %n commit</numerusform>
+            <numerusform>Čeká na push: %n commity</numerusform>
+            <numerusform>Čeká na push: %n commitů</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n commit(s) to pull</source>
+        <translation>
+            <numerusform>Čeká na pull: %n commit</numerusform>
+            <numerusform>Čeká na pull: %n commity</numerusform>
+            <numerusform>Čeká na pull: %n commitů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Up to date with %1 (fetched %2)</source>
+        <translation>Shodné s %1 (fetch %2)</translation>
+    </message>
+    <message>
+        <source>Not fetched yet</source>
+        <translation>Zatím bez fetche</translation>
+    </message>
+    <message>
+        <source>The push failed.</source>
+        <translation>Push selhal.</translation>
+    </message>
+    <message>
+        <source>Pushed</source>
+        <translation>Pushnuto</translation>
+    </message>
+    <message>
+        <source>Wish list</source>
+        <translation>Seznam přání</translation>
+    </message>
+    <message>
+        <source>No branch is checked out: switch to one in a git tool.</source>
+        <translation>Není vybraná žádná větev: přepněte na ni v nástroji pro git.</translation>
+    </message>
+    <message>
+        <source>git is in the middle of a merge: finish it in a git tool.</source>
+        <translation>git je uprostřed slučování: dokončete to v nástroji pro git.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Unsaved edits in %n file(s)</source>
+        <translation>
+            <numerusform>Neuložené úpravy v %n souboru</numerusform>
+            <numerusform>Neuložené úpravy ve %n souborech</numerusform>
+            <numerusform>Neuložené úpravy v %n souborech</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save the open files first</source>
+        <translation>Nejdřív uložte otevřené soubory</translation>
+    </message>
+    <message>
+        <source>&amp;Commit</source>
+        <translation>&amp;Zapsat</translation>
+    </message>
+    <message>
+        <source>Commit the checked files</source>
+        <translation>Zapsat zaškrtnuté soubory</translation>
+    </message>
+    <message>
+        <source>Reading the library&apos;s state…</source>
+        <translation>Čtu stav knihovny…</translation>
+    </message>
+    <message>
+        <source>No server set up</source>
+        <translation>Server není nastavený</translation>
+    </message>
+    <message>
+        <source>Branch %1</source>
+        <translation>Větev %1</translation>
+    </message>
+    <message>
+        <source>Too large to compare here.</source>
+        <translation>Příliš velký soubor na porovnání.</translation>
+    </message>
+    <message>
+        <source>A binary file: no text to compare.</source>
+        <translation>Binární soubor: není co porovnat.</translation>
+    </message>
+    <message>
+        <source>No changes in the text.</source>
+        <translation>Text se nezměnil.</translation>
+    </message>
+    <message>
+        <source>Who Is Committing</source>
+        <translation>Kdo zapisuje</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Jméno:</translation>
+    </message>
+    <message>
+        <source>&amp;Email:</source>
+        <translation>&amp;E-mail:</translation>
+    </message>
+    <message>
+        <source>Shown with your commits.</source>
+        <translation>Zobrazí se u vašich commitů.</translation>
+    </message>
+    <message>
+        <source>Your name could not be saved in the library&apos;s git settings.</source>
+        <translation>Jméno se nepodařilo uložit do nastavení gitu této knihovny.</translation>
+    </message>
+    <message>
+        <source>Already up to date</source>
+        <translation>Už je aktuální</translation>
+    </message>
+    <message>
+        <source>Pulled</source>
+        <translation>Pullnuto</translation>
+    </message>
+    <message>
+        <source>Committed</source>
+        <translation>Zapsáno (commit)</translation>
+    </message>
+    <message>
+        <source>The server has commits you don&apos;t have: pull first.</source>
+        <translation>Server má commity, které vy nemáte: nejdřív pullněte.</translation>
+    </message>
+    <message>
+        <source>No access to the server: set up an SSH key or a git credential helper.</source>
+        <translation>Bez přístupu k serveru: nastavte SSH klíč nebo pomocníka pro přihlašování (credential helper).</translation>
+    </message>
+    <message>
+        <source>Could not reach the server.</source>
+        <translation>Server není dostupný.</translation>
+    </message>
+    <message>
+        <source>Both you and the server have new commits: join them in a git tool.</source>
+        <translation>Vy i server máte nové commity: spojte je v nástroji pro git.</translation>
+    </message>
+    <message>
+        <source>join them in a git tool</source>
+        <translation>spojte je v nástroji pro git</translation>
+    </message>
+    <message>
+        <source>Pulling…</source>
+        <translation>Pull…</translation>
+    </message>
+    <message>
+        <source>Pushing…</source>
+        <translation>Push…</translation>
+    </message>
+    <message>
+        <source>Fetching…</source>
+        <translation>Fetch…</translation>
+    </message>
+    <message>
+        <source>Committing…</source>
+        <translation>Commit…</translation>
+    </message>
+    <message>
+        <source>The commit failed.</source>
+        <translation>Zápis (commit) selhal.</translation>
+    </message>
+    <message>
+        <source>The server could not be set.</source>
+        <translation>Server se nepodařilo nastavit.</translation>
+    </message>
+    <message>
+        <source>The server has changes to files you have edited here: join them in a git tool.</source>
+        <translation>Server má změny souborů, které jste tady upravili: spojte je v nástroji pro git.</translation>
+    </message>
+    <message>
+        <source>The pull failed.</source>
+        <translation>Pull selhal.</translation>
+    </message>
+    <message>
+        <source>Set Server</source>
+        <translation>Nastavit server</translation>
+    </message>
+    <message>
+        <source>Server address:</source>
+        <translation>Adresa serveru:</translation>
     </message>
 </context>
 <context>
@@ -968,6 +1301,21 @@ Použijte vestavěný.</translation>
         <translation>Vytvořit nový zpěvník na stránce Zpěvníky</translation>
     </message>
     <message>
+        <source>Pu&amp;ll</source>
+        <comment>git</comment>
+        <translation>Pu&amp;ll</translation>
+    </message>
+    <message>
+        <source>Commit and &amp;Push</source>
+        <comment>git</comment>
+        <translation>Commit a p&amp;ush</translation>
+    </message>
+    <message>
+        <source>&amp;Commit</source>
+        <comment>git</comment>
+        <translation>&amp;Commit</translation>
+    </message>
+    <message>
         <source>&amp;View</source>
         <translation>&amp;Zobrazit</translation>
     </message>
@@ -1296,6 +1644,10 @@ Použijte vestavěný.</translation>
         <translation>&amp;Editor písně</translation>
     </message>
     <message>
+        <source>&amp;Git</source>
+        <translation>&amp;Git</translation>
+    </message>
+    <message>
         <source>&amp;Help</source>
         <translation>Nápo&amp;věda</translation>
     </message>
@@ -1445,6 +1797,12 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>This song uses commands that songs normally don&apos;t: %1</source>
         <translation>Tato píseň používá příkazy, které písně běžně nepoužívají: %1</translation>
+    </message>
+    <message>
+        <source>git init failed:
+%1</source>
+        <translation>git init selhal:
+%1</translation>
     </message>
     <message>
         <source>Import Song</source>
@@ -2257,6 +2615,22 @@ Balíček zpěvníku: %3</translation>
         <translation>AppImage:</translation>
     </message>
     <message>
+        <source>Show the Git page</source>
+        <translation>Zobrazit stránku Git</translation>
+    </message>
+    <message>
+        <source>Keep history with git</source>
+        <translation>Uchovávat historii v gitu</translation>
+    </message>
+    <message>
+        <source>Make the open song library a git repository (git init); the Git page then shows its changes</source>
+        <translation>Udělat z otevřené knihovny písní repozitář gitu (git init); stránka Git pak ukáže její změny</translation>
+    </message>
+    <message>
+        <source>Git:</source>
+        <translation>Git:</translation>
+    </message>
+    <message>
         <source>&amp;Keep them: a rebuild engraves only the scores that changed (faster, uses disk space; scores no build used for 30 days are deleted)</source>
         <translation>&amp;Ponechat: při dalším sestavení se znovu sázejí jen změněné noty (rychlejší, zabírá místo na disku; noty, které 30 dní žádné sestavení nepoužilo, se smažou)</translation>
     </message>
@@ -2427,6 +2801,18 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Double-click it</source>
         <translation>Dvojklik na ni</translation>
+    </message>
+    <message>
+        <source>Git page</source>
+        <translation>Stránka Git</translation>
+    </message>
+    <message>
+        <source>Commit and Push (in the message field)</source>
+        <translation>Commit a push (v poli se zprávou)</translation>
+    </message>
+    <message>
+        <source>Open a song</source>
+        <translation>Otevřít píseň</translation>
     </message>
 </context>
 <context>

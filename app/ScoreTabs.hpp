@@ -84,6 +84,7 @@ public:
     SongEditor* currentEditor() const;
     bool onSongTab() const;
     bool anyScoreModified() const;
+    std::vector<SongEditor*> scoreEditors() const; // the score tabs' editors (files that exist)
     // The score "Artist/X.ly" of the song: its file (existing, or empty) and its editor (nullptr
     // without a tab or while the file is missing).
     std::filesystem::path scorePath(const std::string& name) const;

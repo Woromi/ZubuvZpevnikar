@@ -87,6 +87,27 @@ SettingsDialog::SettingsDialog(const State& state, QWidget* parent)
     else
         menuEntry_->hide();
 
+    // Git: the Git view of a library that is a repository; another library can become one.
+    showGitPage_ = new QCheckBox(tr("Show the Git page"), this);
+    showGitPage_->setObjectName(QStringLiteral("settingsShowGitPage"));
+    showGitPage_->setChecked(state.showGitPage);
+    keepHistory_ = new QCheckBox(tr("Keep history with git"), this);
+    keepHistory_->setObjectName(QStringLiteral("settingsKeepHistory"));
+    keepHistory_->setToolTip(tr("Make the open song library a git repository (git init); the Git "
+                                "page then shows its changes"));
+    if (state.gitInstalled) {
+        auto* git = new QWidget(this);
+        auto* gitLayout = new QVBoxLayout(git);
+        gitLayout->setContentsMargins(0, 0, 0, 0);
+        gitLayout->addWidget(showGitPage_);
+        gitLayout->addWidget(keepHistory_);
+        keepHistory_->setVisible(!state.gitRepository);
+        form->addRow(tr("Git:"), git);
+    } else {
+        showGitPage_->hide();
+        keepHistory_->hide();
+    }
+
     // Build files: LilyPond's engraved scores and the songbooks' work dirs in the cache.
     keepBuilds_ = new QRadioButton(
         tr("&Keep them: a rebuild engraves only the scores that changed (faster, uses disk "
@@ -131,6 +152,14 @@ SettingsDialog::SettingsDialog(const State& state, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(form);
     layout->addWidget(buttons);
+}
+
+bool SettingsDialog::showGitPage() const {
+    return showGitPage_->isChecked();
+}
+
+bool SettingsDialog::keepHistory() const {
+    return state_.gitInstalled && !state_.gitRepository && keepHistory_->isChecked();
 }
 
 bool SettingsDialog::menuEntry() const {

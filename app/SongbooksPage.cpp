@@ -1890,6 +1890,11 @@ void SongbooksPage::updateLatexState() {
     updateButtons();
 }
 
+bool SongbooksPage::saveUnsavedLatex() {
+    saveLatex();
+    return !latexModified();
+}
+
 void SongbooksPage::saveLatex() {
     if (!latexModified() || settings_.locked)
         return;

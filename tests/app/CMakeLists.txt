@@ -15,6 +15,7 @@ add_executable(zub_app_tests
     test_songbooks_undo.cpp
     test_collections.cpp
     test_song_dates.cpp
+    test_git_page.cpp
     test_new_song.cpp
     test_main_window.cpp
     test_song_editor.cpp

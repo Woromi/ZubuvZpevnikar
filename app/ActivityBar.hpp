@@ -11,12 +11,13 @@ class ActivityBar : public QWidget {
     Q_OBJECT
 
 public:
-    enum class View { Home, Songs, Song, Songbooks };
+    enum class View { Home, Songs, Song, Songbooks, Git };
 
     explicit ActivityBar(QWidget* parent = nullptr);
 
     void setCurrent(View view);           // shows it as the current one; emits nothing
     void setSongEnabled(bool open);       // the Song button works while a song is open
+    void setGitVisible(bool visible);     // the Git button: only for a git library
     QToolButton* button(View view) const; // for tests
 
 signals:

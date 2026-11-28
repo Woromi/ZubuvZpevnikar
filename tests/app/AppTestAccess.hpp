@@ -7,6 +7,7 @@
 #include "CollectionTabs.hpp"
 #include "ConverterRunner.hpp"
 #include "FindBar.hpp"
+#include "GitPage.hpp"
 #include "MainWindow.hpp"
 #include "PlaybackRunner.hpp"
 #include "PreviewPane.hpp"
@@ -68,6 +69,23 @@ struct AppTestAccess {
     static SongListPage* listPage(MainWindow& w) { return w.listPage_; }
     static void showTableMenu(MainWindow& w, const QPoint& at) { w.showTableMenu(at); }
     static HomePage* homePage(MainWindow& w) { return w.homePage_; }
+    static GitPage* gitPage(MainWindow& w) { return w.gitPage_; }
+    static ActivityBar* activityBar(MainWindow& w) { return w.activityBar_; }
+    static QAction* gitViewAction(MainWindow& w) { return w.gitViewAction_; }
+    static void openSettings(MainWindow& w) { w.openSettings(); }
+
+    // ---- GitPage
+    static bool gitStatusKnown(GitPage& p) { return p.statusKnown_; }
+    static const zub::git::Status& gitStatus(GitPage& p) { return p.status_; }
+    static bool gitBusy(GitPage& p) { return p.busy(); }
+    static QTreeWidget* gitChanges(GitPage& p) { return p.changes_; }
+    static QLineEdit* gitMessage(GitPage& p) { return p.message_; }
+    static QAction* gitCommitOnly(GitPage& p) { return p.commitOnly_; }
+    static QWidget* gitErrorBar(GitPage& p) { return p.errorBar_; }
+    static QLabel* gitErrorText(GitPage& p) { return p.errorText_; }
+    static QLabel* gitStatusLabel(GitPage& p) { return p.statusLabel_; }
+    static QWidget* gitUnsavedRow(GitPage& p) { return p.unsavedRow_; }
+    static QTreeWidget* gitHistory(GitPage& p) { return p.history_; }
     static const std::filesystem::path& songbookRoot(MainWindow& w) { return w.songbookRoot_; }
     static void refreshHome(MainWindow& w) { w.refreshHome(); }
     static void setPendingWish(MainWindow& w, const std::filesystem::path& song,
@@ -100,7 +118,6 @@ struct AppTestAccess {
     static QAction* findAction(MainWindow& w) { return w.findAction_; }
     static QStackedWidget* pages(MainWindow& w) { return w.pages_; }
     static QWidget* songPage(MainWindow& w) { return w.songPage_; }
-    static ActivityBar* activityBar(MainWindow& w) { return w.activityBar_; }
     static QTabWidget* tabs(MainWindow& w) { return w.tabs_; }
     static std::filesystem::path& packageDir(MainWindow& w) { return w.packageDir_; }
     static void openSong(MainWindow& w, const QModelIndex& proxyIndex) { w.openSong(proxyIndex); }
@@ -110,7 +127,6 @@ struct AppTestAccess {
     static void newSong(MainWindow& w) { w.newSong(); }
     static void saveCurrent(MainWindow& w) { w.saveCurrent(); }
     static bool closeSong(MainWindow& w) { return w.closeSong(); }
-    static void openSettings(MainWindow& w) { w.openSettings(); }
     static std::filesystem::path findConverter(MainWindow& w) { return w.findConverter(); }
     static void offerPapers(MainWindow& w, SongEditor* editor, const std::string& measuredText,
                             const zub::songsuggest::Suggestions& suggestions) {

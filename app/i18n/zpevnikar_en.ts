@@ -36,6 +36,30 @@
     </message>
 </context>
 <context>
+    <name>GitPage</name>
+    <message numerus="yes">
+        <source>Unsaved edits in %n file(s)</source>
+        <translation>
+            <numerusform>Unsaved edits in %n file</numerusform>
+            <numerusform>Unsaved edits in %n files</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n commit(s) to push</source>
+        <translation>
+            <numerusform>%n commit to push</numerusform>
+            <numerusform>%n commits to push</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n commit(s) to pull</source>
+        <translation>
+            <numerusform>%n commit to pull</numerusform>
+            <numerusform>%n commits to pull</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>HomePage</name>
     <message numerus="yes">
         <source>%n song(s)</source>

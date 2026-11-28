@@ -28,6 +28,9 @@ public:
         bool keepBuildFiles = true;
         qint64 buildFilesBytes = 0;
         std::function<qint64()> deleteBuildFiles; // deletes what no build uses; the bytes left
+        bool gitInstalled = false;  // no git: no Git row at all
+        bool gitRepository = false; // the open library is a git repository
+        bool showGitPage = true;
     };
     explicit SettingsDialog(const State& state, QWidget* parent = nullptr);
 
@@ -38,6 +41,8 @@ public:
     QString soundfont() const { return soundfont_; } // "" = found automatically
     bool keepBuildFiles() const;
     bool menuEntry() const;
+    bool showGitPage() const;
+    bool keepHistory() const; // start a git repository in the library (git init)
 
 private:
     void showSoundfont(const QString& path, bool chosen);
@@ -48,6 +53,8 @@ private:
     QLineEdit* soundfontLine_ = nullptr;
     QPushButton* automatic_ = nullptr;
     QCheckBox* menuEntry_ = nullptr;
+    QCheckBox* showGitPage_ = nullptr;
+    QCheckBox* keepHistory_ = nullptr;
     QRadioButton* keepBuilds_ = nullptr;
     QRadioButton* rebuildAll_ = nullptr;
     QLabel* buildFilesSize_ = nullptr;
