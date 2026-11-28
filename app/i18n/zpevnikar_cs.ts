@@ -412,6 +412,10 @@ Použijte vestavěný.</translation>
         <translation>Zavřít</translation>
     </message>
     <message>
+        <source>Trust This Library</source>
+        <translation>Důvěřovat této knihovně</translation>
+    </message>
+    <message>
         <source>Save All</source>
         <translation>Uložit vše</translation>
     </message>
@@ -452,6 +456,14 @@ Použijte vestavěný.</translation>
         <translation>Historie</translation>
     </message>
     <message>
+        <source>This song library brings git settings that run programs: %1.
+
+git would run them when it commits, pulls or even only reads the library&apos;s state. Trust the library only if you know where it comes from; until then the app runs no git in it.</source>
+        <translation>Tato knihovna písní přináší nastavení gitu, která spouštějí programy: %1.
+
+git by je spustil při commitu, pullu, nebo i jen při čtení stavu knihovny. Důvěřujte knihovně, jen pokud víte, odkud pochází; do té doby v ní aplikace git nespouští.</translation>
+    </message>
+    <message>
         <source>git could not read this library&apos;s state.</source>
         <translation>git nedokázal přečíst stav této knihovny.</translation>
     </message>
@@ -478,6 +490,10 @@ Použijte vestavěný.</translation>
     <message>
         <source>This branch has no upstream to pull from</source>
         <translation>Tato větev nemá upstream, ze kterého by šlo pullnout</translation>
+    </message>
+    <message>
+        <source>Not trusted yet</source>
+        <translation>Zatím bez důvěry</translation>
     </message>
     <message>
         <source>Not pushed yet</source>

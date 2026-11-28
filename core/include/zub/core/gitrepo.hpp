@@ -144,6 +144,22 @@ bool isRepository(const std::filesystem::path& root, std::error_code& ec);
 // A merge, cherry-pick, revert or rebase is unfinished (.git is a folder with MERGE_HEAD,
 // CHERRY_PICK_HEAD, REVERT_HEAD, rebase-merge or rebase-apply). Never throws.
 bool operationInProgress(const std::filesystem::path& root);
+// What in the repository makes git run a program of its own: a library copied as a folder brings
+// its `.git` along (a clone never copies hooks or config). The app runs git in a library only
+// when this is empty or the user trusted the library with exactly these. Each entry names the
+// thing: "hook pre-commit", "core.fsmonitor", "filter.lfs.smudge", ".git is a link to another
+// folder" (a `.git` file: the repository lives elsewhere and is not looked at), "config
+// unreadable". The user's own global and system config are not looked at (they are the user's).
+std::vector<std::string> repositoryRisks(const std::filesystem::path& root);
+// The keys of a git config text that run programs: core.fsmonitor (unless a boolean: git's own
+// daemon), core.hooksPath, core.sshCommand, core.askPass, core.gitProxy, core.worktree,
+// core.alternateRefsCommand, credential[.<url>].helper, filter.<x>.clean/smudge/process,
+// diff.external, diff.<x>.textconv/command, merge.<x>.driver, gpg[.<fmt>].program,
+// remote.<x>.uploadpack/receivepack, include.path, includeIf.<x>.path, submodule.<x>.update
+// starting with '!'. Names as git spells them in lower case (sections and keys are
+// case-insensitive), subsections as written; in the order found, each once.
+std::vector<std::string> configRisks(std::string_view config);
+
 // When the remote was last asked (modification time of .git/FETCH_HEAD); none if never.
 std::optional<std::filesystem::file_time_type> lastFetch(const std::filesystem::path& root);
 

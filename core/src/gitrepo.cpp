@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
+#include <fstream>
 #include <iterator>
 #include <functional>
 #include <zub/core/gitrepo.hpp>
@@ -392,6 +394,164 @@ std::optional<std::filesystem::file_time_type> lastFetch(const std::filesystem::
 bool isRepository(const std::filesystem::path& root) {
     std::error_code ec;
     return isRepository(root, ec);
+}
+
+namespace {
+
+std::string lower(std::string_view text) {
+    std::string out(text);
+    for (char& c : out)
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    return out;
+}
+
+std::string_view trim(std::string_view text) {
+    while (!text.empty() && (text.front() == ' ' || text.front() == '\t'))
+        text.remove_prefix(1);
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r'))
+        text.remove_suffix(1);
+    return text;
+}
+
+// A config value without quotes, escapes and a trailing comment.
+std::string configValue(std::string_view raw) {
+    std::string value;
+    bool quoted = false;
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        const char c = raw[i];
+        if (c == '"') {
+            quoted = !quoted;
+        } else if (c == '\\' && i + 1 < raw.size()) {
+            value += raw[++i];
+        } else if (!quoted && (c == '#' || c == ';')) {
+            break;
+        } else {
+            value += c;
+        }
+    }
+    return std::string(trim(value));
+}
+
+bool isBoolean(std::string_view value) {
+    const std::string v = lower(value);
+    return v.empty() || v == "true" || v == "false" || v == "yes" || v == "no" || v == "on" ||
+           v == "off" || v == "1" || v == "0";
+}
+
+bool risky(const std::string& section, bool hasSub, const std::string& key,
+           const std::string& value) {
+    if (section == "core" && !hasSub) {
+        if (key == "fsmonitor")
+            return !isBoolean(value);
+        return key == "hookspath" || key == "sshcommand" || key == "askpass" ||
+               key == "gitproxy" || key == "worktree" || key == "alternaterefscommand";
+    }
+    if (section == "credential")
+        return key == "helper";
+    if (section == "filter")
+        return hasSub && (key == "clean" || key == "smudge" || key == "process");
+    if (section == "diff")
+        return hasSub ? key == "textconv" || key == "command" : key == "external";
+    if (section == "merge")
+        return hasSub && key == "driver";
+    if (section == "gpg")
+        return key == "program";
+    if (section == "remote")
+        return hasSub && (key == "uploadpack" || key == "receivepack");
+    if (section == "include")
+        return !hasSub && key == "path";
+    if (section == "includeif")
+        return hasSub && key == "path";
+    if (section == "submodule")
+        return hasSub && key == "update" && value.starts_with('!');
+    return false;
+}
+
+} // namespace
+
+std::vector<std::string> configRisks(std::string_view config) {
+    std::vector<std::string> risks;
+    std::string section;
+    std::string sub;
+    bool hasSub = false;
+    std::vector<std::string_view> lines = split(config, '\n');
+    for (std::size_t n = 0; n < lines.size(); ++n) {
+        std::string_view line = trim(lines[n]);
+        if (!line.empty() && line.front() == '[') {
+            const auto close = line.find(']');
+            if (close == std::string_view::npos)
+                continue;
+            std::string_view header = trim(line.substr(1, close - 1));
+            line = trim(line.substr(close + 1)); // a key may follow on the same line
+            hasSub = false;
+            sub.clear();
+            if (const auto quote = header.find('"'); quote != std::string_view::npos) {
+                section = lower(trim(header.substr(0, quote)));
+                std::string_view rest = header.substr(quote + 1);
+                if (!rest.empty() && rest.back() == '"')
+                    rest.remove_suffix(1);
+                sub = configValue(std::string("\"") + std::string(rest) + "\"");
+                hasSub = true;
+            } else if (const auto dot = header.find('.'); dot != std::string_view::npos) {
+                section = lower(header.substr(0, dot)); // [section.sub]: the old spelling
+                sub = lower(header.substr(dot + 1));
+                hasSub = true;
+            } else {
+                section = lower(header);
+            }
+        }
+        if (line.empty() || line.front() == '#' || line.front() == ';' || section.empty())
+            continue;
+        const auto equals = line.find('=');
+        const std::string key = lower(trim(line.substr(0, equals)));
+        if (key.empty() || !std::isalpha(static_cast<unsigned char>(key.front())))
+            continue;
+        std::string raw =
+            equals == std::string_view::npos ? std::string() : std::string(line.substr(equals + 1));
+        // A value continued on the next line ("...\" at the end).
+        while (!raw.empty() && raw.back() == '\\' && n + 1 < lines.size()) {
+            raw.pop_back();
+            raw += std::string(trim(lines[++n]));
+        }
+        if (!risky(section, hasSub, key, configValue(raw)))
+            continue;
+        std::string name = section + (hasSub ? "." + sub : std::string()) + "." + key;
+        if (std::ranges::find(risks, name) == risks.end())
+            risks.push_back(std::move(name));
+    }
+    return risks;
+}
+
+std::vector<std::string> repositoryRisks(const std::filesystem::path& root) {
+    std::vector<std::string> risks;
+    std::error_code ec;
+    const auto git = root / ".git";
+    if (!std::filesystem::exists(git, ec) || ec)
+        return risks;
+    if (!std::filesystem::is_directory(git, ec) || ec) {
+        risks.emplace_back(".git is a link to another folder");
+        return risks;
+    }
+    if (std::ifstream file(git / "config", std::ios::binary); file) {
+        const std::string text((std::istreambuf_iterator<char>(file)),
+                               std::istreambuf_iterator<char>());
+        risks = configRisks(text);
+    } else if (std::filesystem::exists(git / "config", ec)) {
+        risks.emplace_back("config unreadable");
+    }
+    std::vector<std::string> hooks;
+    for (std::filesystem::directory_iterator it(git / "hooks", ec), end; !ec && it != end;
+         it.increment(ec)) {
+        const auto name = it->path().filename().u8string();
+        const std::string text(name.begin(), name.end());
+        std::error_code typeError;
+        if (!text.ends_with(".sample") && !it->is_directory(typeError))
+            hooks.push_back("hook " + text);
+    }
+    std::ranges::sort(hooks);
+    risks.insert(risks.end(), hooks.begin(), hooks.end());
+    return risks;
 }
 
 } // namespace zub::git

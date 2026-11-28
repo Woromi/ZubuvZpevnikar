@@ -55,6 +55,9 @@ public:
     QAction* publishAction() const { return publish_; }
     QAction* commitOnlyAction() const { return commitOnly_; }
 
+signals:
+    void trusted(); // the user trusted the library: git may run in it (the dates too)
+
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -128,6 +131,9 @@ private:
     QToolButton* errorDetailsButton_ = nullptr;
     QPlainTextEdit* errorDetails_ = nullptr;
     QLabel* blockedLabel_ = nullptr; // a merge in progress, no branch: everything else hidden
+    QWidget* trustPanel_ = nullptr;  // what the library would make git run; nothing runs before
+    QLabel* trustText_ = nullptr;
+    bool trustedNow_ = true;         // gittrust::isTrusted at the last refresh
     QTabWidget* tabs_ = nullptr;
     QWidget* unsavedRow_ = nullptr;
     QLabel* unsavedLabel_ = nullptr;

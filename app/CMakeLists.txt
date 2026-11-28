@@ -46,6 +46,8 @@ qt_add_library(zpevnikar_app STATIC
     SongDatesRunner.cpp
     GitProcess.hpp
     GitProcess.cpp
+    GitTrust.hpp
+    GitTrust.cpp
     GitRunner.hpp
     GitRunner.cpp
     GitPage.hpp

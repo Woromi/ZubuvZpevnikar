@@ -17,6 +17,7 @@
 #include <QSettings>
 #include <QLineEdit>
 #include <QProcess>
+#include <QPushButton>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <catch2/catch_test_macros.hpp>
@@ -303,6 +304,56 @@ TEST_CASE("Git page: staged renames and deletions, a first push, the result show
     CHECK(git(library.server, {"log", "-1", "--format=%an", "songs"}) == QStringLiteral("Zpěvák"));
 }
 
+TEST_CASE("Git page: a library with hooks runs no git until trusted", "[.tools][app][git]") {
+    requireGit();
+    Library library;
+    git(library.root, {"config", "user.name", "Zpěvák"});
+    git(library.root, {"config", "user.email", "z@example.org"});
+    // A library copied as a folder, with a hook that leaves a mark when it runs.
+    const auto mark = library.root.parent_path() / "hook-ran";
+    const auto hook = library.root / ".git" / "hooks" / "pre-commit";
+    apptest::writeFile(hook, "#!/bin/sh\ntouch '" + toStdString(toQString(mark)) + "'\n");
+    std::filesystem::permissions(hook, std::filesystem::perms::owner_all,
+                                 std::filesystem::perm_options::add);
+    QSettings{}.remove(QStringLiteral("git/trustedLibraries"));
+
+    MainWindow window;
+    window.show();
+    REQUIRE(A::openSongbook(window, library.root));
+    A::showView(window, View::Git);
+    GitPage& page = *A::gitPage(window);
+    auto* panel = page.findChild<QWidget*>(QStringLiteral("gitTrustPanel"));
+    REQUIRE(panel);
+    CHECK(panel->isVisible());
+    CHECK(page.findChild<QLabel*>(QStringLiteral("gitTrustText"))
+              ->text()
+              .contains(QStringLiteral("hook pre-commit")));
+    QTest::qWait(500);
+    CHECK_FALSE(A::gitStatusKnown(page)); // not even git status ran
+    CHECK_FALSE(A::model(window)->hasDates());
+
+    // Trusted: git runs, and so does the library's hook.
+    page.findChild<QPushButton*>(QStringLiteral("gitTrust"))->click();
+    REQUIRE(apptest::waitUntil([&] { return idle(page); }, 20000));
+    CHECK_FALSE(panel->isVisible());
+    REQUIRE(apptest::waitUntil([&] { return A::model(window)->hasDates(); }, 20000));
+    const auto song = library.root / "songs" / "chords" / "Abba" / "OurLastSummer.tex";
+    apptest::writeFile(song, apptest::slurp(song) + "% edited\n");
+    page.refresh();
+    REQUIRE(apptest::waitUntil([&] { return idle(page) && !A::gitStatus(page).changes.empty(); },
+                               20000));
+    A::gitCommitOnly(page)->trigger();
+    REQUIRE(apptest::waitUntil([&] { return idle(page) && A::gitStatus(page).changes.empty(); },
+                               30000));
+    CHECK(std::filesystem::exists(mark));
+
+    // A new hook since: asked again.
+    apptest::writeFile(library.root / ".git" / "hooks" / "post-merge", "#!/bin/sh\n");
+    page.refresh();
+    CHECK(panel->isVisible());
+    QSettings{}.remove(QStringLiteral("git/trustedLibraries"));
+}
+
 TEST_CASE("Git page: unsaved edits block Publish", "[.tools][app][git]") {
     requireGit();
     Library library;
@@ -403,4 +454,10 @@ TEST_CASE("Screenshots of the Git page", "[.screens]") {
     REQUIRE(apptest::waitUntil([&] { return idle(page); }, 20000));
     save(&window, QStringLiteral("git-06-unsaved"));
     A::editor(window)->textEdit()->undo();
+
+    // A library that brings a hook: nothing runs until it is trusted.
+    apptest::writeFile(library.root / ".git" / "hooks" / "pre-commit", "#!/bin/sh\n");
+    QSettings{}.remove(QStringLiteral("git/trustedLibraries"));
+    page.refresh();
+    save(&window, QStringLiteral("git-07-trust"));
 }

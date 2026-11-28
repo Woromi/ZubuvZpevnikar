@@ -1,6 +1,7 @@
 #include "GitPage.hpp"
 
 #include "DiffView.hpp"
+#include "GitTrust.hpp"
 #include "PageHeader.hpp"
 #include "convert.hpp"
 
@@ -178,6 +179,32 @@ GitPage::GitPage(Hooks hooks, QWidget* parent)
     blockedLabel_->setWordWrap(true);
     blockedLabel_->hide();
 
+    // An untrusted library: what it would make git run, and the one way on. No git runs before.
+    trustPanel_ = new QWidget(this);
+    trustPanel_->setObjectName(QStringLiteral("gitTrustPanel"));
+    trustText_ = new QLabel(trustPanel_);
+    trustText_->setObjectName(QStringLiteral("gitTrustText"));
+    trustText_->setWordWrap(true);
+    trustText_->setTextFormat(Qt::PlainText);
+    trustText_->setFixedWidth(560); // its height is set for this width with the text
+    auto* trustButton = new QPushButton(tr("Trust This Library"), trustPanel_);
+    trustButton->setObjectName(QStringLiteral("gitTrust"));
+    connect(trustButton, &QPushButton::clicked, this, [this] {
+        gittrust::trust(root_);
+        emit trusted();
+        refresh();
+    });
+    // A box of a readable width in the middle; the label keeps its wrapped height in it.
+    auto* trustBox = new QWidget(trustPanel_);
+    auto* boxLayout = new QVBoxLayout(trustBox);
+    boxLayout->addWidget(trustText_);
+    boxLayout->addWidget(trustButton, 0, Qt::AlignLeft);
+    auto* trustLayout = new QVBoxLayout(trustPanel_);
+    trustLayout->addStretch(1);
+    trustLayout->addWidget(trustBox, 0, Qt::AlignHCenter);
+    trustLayout->addStretch(2);
+    trustPanel_->hide();
+
     // Changed Files: unsaved edits first, then the list and the diff, the message at the bottom.
     auto* changesPage = new QWidget(this);
     unsavedRow_ = new QWidget(changesPage);
@@ -341,6 +368,7 @@ GitPage::GitPage(Hooks hooks, QWidget* parent)
     layout->addWidget(unsavedRow_);
     layout->addWidget(errorBar_);
     layout->addWidget(blockedLabel_, 1);
+    layout->addWidget(trustPanel_, 1);
     layout->addWidget(tabs_, 1);
 
     // Back to the app after a commit in a terminal: read the status again.
@@ -359,6 +387,7 @@ void GitPage::setLibrary(const std::filesystem::path& root) {
          {statusRunner_, logRunner_, diffRunner_, actionRunner_, historyRunner_})
         runner->cancel();
     root_ = root;
+    trustedNow_ = true;
     status_ = {};
     statusKnown_ = false;
     hasRemote_ = false;
@@ -386,6 +415,27 @@ void GitPage::showEvent(QShowEvent* event) {
 void GitPage::refresh() {
     if (root_.empty())
         return;
+    trustedNow_ = gittrust::isTrusted(root_);
+    if (!trustedNow_) {
+        // Nothing runs, not even `git status` (core.fsmonitor would).
+        clearError();
+        lastResult_.clear();
+        for (GitRunner* runner : {statusRunner_, logRunner_, diffRunner_, historyRunner_})
+            runner->cancel();
+        QStringList names;
+        for (const auto& risk : gittrust::risks(root_))
+            names << toQString(risk);
+        trustText_->setText(
+            tr("This song library brings git settings that run programs: %1.\n\ngit would run "
+               "them when it commits, pulls or even only reads the library's state. Trust the "
+               "library only if you know where it comes from; until then the app runs no git "
+               "in it.")
+                .arg(names.join(QStringLiteral(", "))));
+        trustText_->setFixedHeight(trustText_->heightForWidth(trustText_->width()));
+        statusKnown_ = false;
+        updateState();
+        return;
+    }
     readStatus();
 }
 
@@ -543,8 +593,9 @@ void GitPage::updateState() {
                 ? tr("No branch is checked out: switch to one in a git tool.")
                 : tr("git is in the middle of a merge: finish it in a git tool."));
     }
-    blockedLabel_->setVisible(blocked);
-    tabs_->setVisible(!blocked);
+    blockedLabel_->setVisible(blocked && trustedNow_);
+    trustPanel_->setVisible(!trustedNow_);
+    tabs_->setVisible(!blocked && trustedNow_);
 
     const int unsaved = hooks_.unsavedCount ? hooks_.unsavedCount() : 0;
     unsavedLabel_->setText(tr("Unsaved edits in %n file(s)", nullptr, unsaved));
@@ -589,7 +640,9 @@ void GitPage::updateState() {
 
     // The status row.
     QString text;
-    if (root_.empty() || !statusKnown_) {
+    if (!trustedNow_) {
+        text = tr("Not trusted yet");
+    } else if (root_.empty() || !statusKnown_) {
         text = tr("Reading the library's state…");
     } else if (!hasRemote_) {
         text = tr("No server set up");
@@ -797,6 +850,10 @@ bool GitPage::diverged() const {
 void GitPage::startPublish(bool push) {
     if (busy() || !statusKnown_)
         return;
+    if (!gittrust::isTrusted(root_)) { // something new since the last look
+        refresh();
+        return;
+    }
     if (hooks_.unsavedCount && hooks_.unsavedCount() > 0) {
         updateState();
         return;
@@ -1066,6 +1123,10 @@ void GitPage::finishAction(const QString& message) {
 void GitPage::download() {
     if (busy() || !status_.upstream)
         return;
+    if (!gittrust::isTrusted(root_)) {
+        refresh();
+        return;
+    }
     if (hooks_.unsavedCount && hooks_.unsavedCount() > 0) {
         updateState();
         return;

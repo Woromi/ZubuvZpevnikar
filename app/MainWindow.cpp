@@ -22,6 +22,7 @@
 #include "GitPage.hpp"
 #include "GitProcess.hpp"
 #include "GitRunner.hpp"
+#include "GitTrust.hpp"
 #include "PreviewRunner.hpp"
 #include "ScoreTabs.hpp"
 #include "SettingsDialog.hpp"
@@ -655,10 +656,14 @@ void MainWindow::createCentralWidget() {
         return {};
     };
     gitHooks.committed = [this] {
-        if (!songbookRoot_.empty())
+        if (!songbookRoot_.empty() && gittrust::isTrusted(songbookRoot_))
             songDates_->start(songbookRoot_);
     };
     gitPage_ = new GitPage(std::move(gitHooks), pages_);
+    connect(gitPage_, &GitPage::trusted, this, [this] {
+        if (!songbookRoot_.empty())
+            songDates_->start(songbookRoot_);
+    });
     pages_->addWidget(gitPage_);
     WelcomePage* welcome = homePage_->welcome();
     connect(welcome, &WelcomePage::chooseRequested, this, &MainWindow::chooseSongbookFolder);
@@ -869,7 +874,11 @@ bool MainWindow::openSongbook(const std::filesystem::path& path, OpenOptions opt
     issuesLabel_->setToolTip(issueLines.join(QLatin1Char('\n')));
 
     model_->setSongs(std::move(library->songs));
-    songDates_->start(root); // the dates arrive later (git, in the background)
+    // The dates arrive later (git, in the background); only where git may run (GitTrust).
+    if (gittrust::isTrusted(root))
+        songDates_->start(root);
+    else
+        model_->clearDates();
     updateGitPage();
     const auto collections = zub::collections(root); // Chords, Tin whistle, …
     listPage_->setCollections(collections);
@@ -2443,7 +2452,8 @@ void MainWindow::openSettings() {
                     }
                     if (root == songbookRoot_) {
                         updateGitPage();
-                        songDates_->start(root);
+                        if (gittrust::isTrusted(root))
+                            songDates_->start(root);
                     }
                 });
         init->run(QStringLiteral("init"), {zub::git::initCommand(songbookRoot_)});

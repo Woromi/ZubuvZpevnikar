@@ -6,6 +6,8 @@
 #include <string>
 #include <zub/core/gitrepo.hpp>
 
+#include "Unique.hpp"
+
 using namespace std::literals;
 namespace g = zub::git;
 using Kind = g::Change::Kind;
@@ -302,4 +304,61 @@ TEST_CASE("git isRepository", "[git]") {
     std::ofstream(dir / "dir" / ".git" / "MERGE_HEAD") << "x";
     CHECK(g::operationInProgress(dir / "dir"));
     fs::remove_all(dir);
+}
+
+TEST_CASE("git configRisks", "[git]") {
+    using V = std::vector<std::string>;
+    // A clone's or git init's config: nothing runs.
+    CHECK(g::configRisks("[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n"
+                         "[remote \"origin\"]\n\turl = git@github.com:a/b.git\n"
+                         "\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+                         "[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n"
+                         "[submodule \"zubuvzpevnik\"]\n\turl = https://x/y.git\n\tactive = true\n")
+              .empty());
+    CHECK(g::configRisks("[core]\n\tfsmonitor = true\n").empty()); // git's own daemon
+    CHECK(g::configRisks("[core]\n\tfsmonitor = ./run.sh\n") == V{"core.fsmonitor"});
+    CHECK(g::configRisks("[CORE]\n\tHooksPath = h\n\tsshCommand = ssh -i k\n") ==
+          V{"core.hookspath", "core.sshcommand"});
+    CHECK(g::configRisks("[core] askpass = x\n") == V{"core.askpass"}); // a key after the header
+    CHECK(g::configRisks("[filter \"lfs\"]\n\tsmudge = git-lfs smudge -- %f\n"
+                         "\tclean = git-lfs clean -- %f\n\trequired = true\n") ==
+          V{"filter.lfs.smudge", "filter.lfs.clean"});
+    CHECK(g::configRisks("[diff]\n\texternal = d\n[diff \"pdf\"]\n\ttextconv = t\n") ==
+          V{"diff.external", "diff.pdf.textconv"});
+    CHECK(g::configRisks("[credential]\n\thelper = store\n[credential \"https://x\"]\n"
+                         "\thelper = !f\n") ==
+          V{"credential.helper", "credential.https://x.helper"});
+    CHECK(g::configRisks("[include]\n\tpath = ../other\n[includeIf \"gitdir:~/\"]\n\tpath = x\n") ==
+          V{"include.path", "includeif.gitdir:~/.path"});
+    CHECK(g::configRisks("[submodule \"a\"]\n\tupdate = checkout\n").empty());
+    CHECK(g::configRisks("[submodule \"a\"]\n\tupdate = \"!rm -rf x\"\n") ==
+          V{"submodule.a.update"});
+    CHECK(g::configRisks("[merge \"m\"]\n\tdriver = d\n[gpg]\n\tprogram = p\n"
+                         "[remote \"o\"]\n\tuploadpack = u\n") ==
+          V{"merge.m.driver", "gpg.program", "remote.o.uploadpack"});
+    CHECK(g::configRisks("[core.x]\n\tfoo = 1\n").empty()); // old [section.sub] spelling
+    // Comments, a continued value, a value hiding '#' in quotes.
+    CHECK(g::configRisks("# [core]\n; fsmonitor = x\n[core]\n\tfsmonitor = \"a#b\" # c\n") ==
+          V{"core.fsmonitor"});
+    CHECK(g::configRisks("[core]\n\tfsmonitor = fa\\\nlse\n").empty());
+    CHECK(g::configRisks("garbage\n[\n= x\n[core\n").empty());
+}
+
+TEST_CASE("git repositoryRisks", "[git]") {
+    using V = std::vector<std::string>;
+    const auto root = std::filesystem::temp_directory_path() / ("zub-git-risks-" + zubtest::uniqueSuffix());
+    std::filesystem::create_directories(root / ".git" / "hooks");
+    CHECK(g::repositoryRisks(root).empty()); // no config: nothing
+    std::ofstream(root / ".git" / "config", std::ios::binary) << "[core]\n\tbare = false\n";
+    std::ofstream(root / ".git" / "hooks" / "pre-commit.sample", std::ios::binary) << "#!/bin/sh\n";
+    CHECK(g::repositoryRisks(root).empty()); // git init's samples never run
+    std::ofstream(root / ".git" / "hooks" / "post-merge", std::ios::binary) << "#!/bin/sh\n";
+    std::ofstream(root / ".git" / "hooks" / "pre-commit", std::ios::binary) << "#!/bin/sh\n";
+    std::ofstream(root / ".git" / "config", std::ios::binary) << "[core]\n\tfsmonitor = x\n";
+    CHECK(g::repositoryRisks(root) == V{"core.fsmonitor", "hook post-merge", "hook pre-commit"});
+    std::filesystem::remove_all(root / ".git");
+    std::ofstream(root / ".git", std::ios::binary) << "gitdir: /elsewhere\n";
+    CHECK(g::repositoryRisks(root) == V{".git is a link to another folder"});
+    std::filesystem::remove_all(root);
+    CHECK(g::repositoryRisks(root).empty());
 }
