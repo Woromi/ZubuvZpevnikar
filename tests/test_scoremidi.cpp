@@ -508,6 +508,12 @@ TEST_CASE("every real score builds an SVG and a MIDI file", "[.integration][scor
             }
             CHECK((timeline->unmapped == 0 || hasSingle));
             CHECK_FALSE(timeline->empty());
+            // Bars (Previous Bar / Next Bar): from 0, rising, none after the music (chord names
+            // and lyrics may go on after the staves' last note).
+            REQUIRE_FALSE(timeline->bars.empty());
+            CHECK(timeline->bars.front() == Catch::Approx(0.0));
+            CHECK(std::ranges::is_sorted(timeline->bars));
+            CHECK(timeline->bars.back() < *zub::scoretiming::musicEnd(*timeline));
             // Sounds (zub::scoretiming::soundingAt): the chord names and lyrics of the scores that
             // have them are mapped too.
             for (const auto& sound : timeline->sounds) {

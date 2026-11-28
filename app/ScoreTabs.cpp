@@ -30,6 +30,7 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTabWidget>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -133,18 +134,52 @@ ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* so
     clearStagedAction_ = new QAction(tr("Clear Staged Notes"), this);
     clearStagedAction_->setObjectName(QStringLiteral("scoreClearStagedMenu"));
     clearStagedAction_->setEnabled(false);
-    playAction_ = new QAction(tr("Play / Stop"), this);
+    playAction_ = new QAction(tr("Play / Pause"), this);
     playAction_->setObjectName(QStringLiteral("scorePlayAction"));
+    playAction_->setIcon(
+        QIcon::fromTheme(QStringLiteral("media-playback-start"),
+                         QApplication::style()->standardIcon(QStyle::SP_MediaPlay)));
     playAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Space));
     playAction_->setShortcutContext(Qt::WindowShortcut);
     playAction_->setEnabled(false);
+    // The transport beside Play: icons from the theme, Qt's own where it has none (Windows).
+    const auto transport = [this](const QString& text, const char* name, const char* icon,
+                                  QStyle::StandardPixmap fallback, const QKeySequence& key) {
+        auto* action = new QAction(text, this);
+        action->setObjectName(QString::fromLatin1(name));
+        action->setIcon(QIcon::fromTheme(QString::fromLatin1(icon),
+                                         fallback == QStyle::SP_CustomBase
+                                             ? QIcon()
+                                             : QApplication::style()->standardIcon(fallback)));
+        action->setShortcut(key);
+        action->setShortcutContext(Qt::WindowShortcut);
+        action->setEnabled(false);
+        return action;
+    };
+    playFromStartAction_ =
+        transport(tr("Play from Start"), "scorePlayFromStartAction", "media-skip-backward",
+                  QStyle::SP_MediaSkipBackward, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Space));
+    previousBarAction_ =
+        transport(tr("Previous Bar"), "scorePreviousBarAction", "media-seek-backward",
+                  QStyle::SP_MediaSeekBackward, QKeySequence(Qt::ALT | Qt::Key_PageUp));
+    nextBarAction_ =
+        transport(tr("Next Bar"), "scoreNextBarAction", "media-seek-forward",
+                  QStyle::SP_MediaSeekForward, QKeySequence(Qt::ALT | Qt::Key_PageDown));
+    repeatAction_ = transport(tr("Repeat", "playback: loop the music"), "scoreRepeatAction",
+                              "media-playlist-repeat", QStyle::SP_CustomBase, {});
+    repeatAction_->setCheckable(true); // for the session
+    repeatAction_->setToolTip(tr("Repeat the selection, or the whole score"));
+    connect(playFromStartAction_, &QAction::triggered, this, &ScoreTabs::playFromStart);
+    connect(previousBarAction_, &QAction::triggered, this, [this] { stepBar(false); });
+    connect(nextBarAction_, &QAction::triggered, this, [this] { stepBar(true); });
     rebuildAction_ = new QAction(tr("Rebuild Score Preview"), this);
     rebuildAction_->setObjectName(QStringLiteral("scoreRebuildAction"));
     rebuildAction_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_R));
     rebuildAction_->setShortcutContext(Qt::WindowShortcut);
     rebuildAction_->setEnabled(false);
     // Window shortcuts need a widget of the window; the main window may add them to menus too.
-    for (QAction* action : {insertStagedAction_, playAction_, rebuildAction_})
+    for (QAction* action : {insertStagedAction_, playAction_, playFromStartAction_,
+                            previousBarAction_, nextBarAction_, rebuildAction_})
         tabs_->addAction(action);
     connect(insertStagedAction_, &QAction::triggered, this, [this] {
         if (const int index = tabs_->currentIndex(); index >= 1 && !onSongTab())
@@ -160,6 +195,8 @@ ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* so
             requestScorePreview(true);
     });
     scorePreview_->setKeyActions(playAction_, rebuildAction_);
+    scorePreview_->setTransportActions(playFromStartAction_, previousBarAction_, nextBarAction_,
+                                       repeatAction_);
     // The key (shown in the Rebuild button's tooltip above) is View > Rebuild Preview's
     // (MainWindow): one Ctrl+R for the song's PDF, a score and a songbook.
     rebuildAction_->setShortcut({});
@@ -748,6 +785,8 @@ void ScoreTabs::attachScoreEditor(int tabIndex, SongEditor* editor) {
         if (currentEditor() == editor) {
             scoreLinksFresh_ = false; // the note positions of the preview are of an older text
             endedAt_.reset();
+            if (previousBarAction_->isEnabled())
+                updateKeyActions(); // no bars until the next build
             if (following_)
                 stopPlayback(); // an edit makes the timeline stale: stop, clear the marks
             scorePreview_->setHighlightedNotes({});
@@ -1063,8 +1102,8 @@ void ScoreTabs::requestScorePreview(bool userAsked) {
         const QStringList choices = scorePreview_->staffChoices();
         for (qsizetype i = 0; i < choices.size(); ++i) {
             const auto index = static_cast<std::size_t>(i);
-            const bool fileAmp = index < fileStaves.size() &&
-                                 fileStaves[index].instrument == zub::midi::ampFileName;
+            const bool fileAmp =
+                index < fileStaves.size() && fileStaves[index].instrument == zub::midi::ampFileName;
             midi.staffInstruments.push_back(choices[i] == QStringLiteral("auto") && fileAmp
                                                 ? std::string("amp")
                                                 : toStdString(choices[i]));
@@ -1160,6 +1199,7 @@ void ScoreTabs::forgetScoreMidi() {
 }
 
 void ScoreTabs::stopPlayback() {
+    loopSelection_.reset();
     playbackRunner_->cancel();
     scorePlayer_->stop();
     stopFollowing();
@@ -1170,6 +1210,42 @@ void ScoreTabs::stopPlayback() {
 // Plays the MIDI file of the latest successful preview build: that build was approved (the
 // preview's gate), and playing runs only fluidsynth.
 void ScoreTabs::playScore() {
+    if (scoreMidi_.empty() || onSongTab())
+        return;
+    rememberPlayStart();
+    startPlayback();
+}
+
+// Where Play starts (the caret's note); with Repeat and a selection, the selection's music is
+// what loops: from its first note to the end of its last, in that pass (the notes of the
+// selection that follow each other without a gap).
+void ScoreTabs::rememberPlayStart() {
+    playFrom_ = startSeconds();
+    barCaret_.reset();
+    loopSelection_.reset();
+    SongEditor* editor = currentEditor();
+    const auto selection = editor && !onSongTab() ? editor->selectedByteRange() : std::nullopt;
+    if (!selection || !playFrom_ || !repeatAction_->isChecked())
+        return;
+    bool any = false;
+    double end = *playFrom_;
+    for (const auto& sound : timeline_.sounds) {
+        if (sound.kind != zub::scoretiming::Kind::Note || sound.range.begin < selection->first ||
+            sound.range.end > selection->second || sound.start < *playFrom_ - 1e-6)
+            continue;
+        if (any && sound.start > end + 1e-6)
+            break; // a later pass of the same notes
+        end = std::max(end, sound.end);
+        any = true;
+    }
+    if (any) {
+        loopSelection_ = selection;
+        loopStart_ = *playFrom_;
+        loopEnd_ = end;
+    }
+}
+
+void ScoreTabs::startPlayback() {
     if (scoreMidi_.empty() || onSongTab())
         return;
     const SoundTools tools = findSoundTools();
@@ -1184,7 +1260,6 @@ void ScoreTabs::playScore() {
     request.cacheDir = playbackCacheDir_;
     request.amp = scoreAmp_;
     request.ampMidiFile = scoreAmpMidi_;
-    rememberPlayStart();
     stopFollowing();
     scorePlayer_->stop();
     playbackRunner_->request(std::move(request));
@@ -1212,6 +1287,7 @@ void ScoreTabs::showPlaybackResult(const PlaybackResult& result) {
 // tempo map. Without one Play starts at the beginning and the cursor stays where it is.
 void ScoreTabs::buildTimeline(const ScoreResult& result) {
     timeline_ = {};
+    barCaret_.reset();
     SongEditor* editor = currentEditor();
     if (!scoreLinksFresh_ || !editor || result.notes.empty() || result.midi.empty())
         return;
@@ -1240,6 +1316,8 @@ std::optional<double> ScoreTabs::startSeconds() const {
     const std::size_t caret = selection ? selection->first : editor->cursorByteOffset();
     if (!selection && endedAt_ == caret)
         return 0.0; // the caret is where the end of the playback left it: again from the start
+    if (!selection && barCaret_ && barCaret_->first == caret)
+        return barCaret_->second; // Previous/Next Bar put it there: that bar, in that pass
     return zub::scoretiming::startSeconds(timeline_, caret);
 }
 
@@ -1253,6 +1331,7 @@ void ScoreTabs::startFollowing() {
 void ScoreTabs::stopFollowing() {
     following_ = false;
     seekMs_ = -1;
+    shownBar_.reset();
     followTimer_->stop();
     scorePreview_->setSoundingNotes({});
     if (markedEditor_)
@@ -1266,7 +1345,8 @@ void ScoreTabs::followTick() {
     // Just after a seek the player may still report the old position (or 0): wait for it.
     if (seekMs_ >= 0) {
         // The player reports the new position (also after a seek backwards), or it took too long.
-        if (std::abs(position - seekMs_) < 150 || (seekGuard_.isValid() && seekGuard_.elapsed() > 500))
+        if (std::abs(position - seekMs_) < 150 ||
+            (seekGuard_.isValid() && seekGuard_.elapsed() > 500))
             seekMs_ = -1;
         else
             return;
@@ -1289,8 +1369,15 @@ void ScoreTabs::followAt(double seconds) {
         stopFollowing();
         return;
     }
-    if (followOffset_ && (editor->selectedByteRange() || editor->cursorByteOffset() != followOffset_)) {
+    // The user moved the caret or selected (with a looping selection: changed it). Repeat then
+    // loops the whole score.
+    const bool moved = loopSelection_
+                           ? editor->selectedByteRange() != loopSelection_
+                           : followOffset_ && (editor->selectedByteRange() ||
+                                               editor->cursorByteOffset() != followOffset_);
+    if (moved) {
         followOffset_.reset();
+        loopSelection_.reset();
         if (const auto start = startSeconds(); start && !playingWav_.empty()) {
             playFrom_ = start;
             scorePlayer_->play(playingWav_, std::llround(*start * 1000.0));
@@ -1300,12 +1387,33 @@ void ScoreTabs::followAt(double seconds) {
         }
     }
     // The music is over: the soundfont's release would go on for seconds more in the audio.
-    if (const auto end = zub::scoretiming::musicEnd(timeline_); end && seconds >= *end + ringOut) {
+    // Repeat goes back instead: to the selection's first note, or to the start.
+    const auto end = loopSelection_ && repeatAction_->isChecked()
+                         ? std::optional<double>(loopEnd_)
+                         : zub::scoretiming::musicEnd(timeline_);
+    if (end && repeatAction_->isChecked() && seconds >= *end) {
+        seekTo(loopSelection_ ? loopStart_ : 0.0);
+        return;
+    }
+    if (end && seconds >= *end + ringOut) {
         scorePlayer_->stop();
         playbackEnded();
         return;
     }
+    followSeconds_ = seconds;
     showSounding(seconds);
+    // Where the music is, in bars (musicians count bars, not seconds).
+    if (!timeline_.bars.empty()) {
+        const std::size_t bar = zub::scoretiming::barAt(timeline_, seconds);
+        if (shownBar_ != bar) {
+            shownBar_ = bar;
+            scorePreview_->showPlaybackMessage(
+                tr("Bar %1 of %2").arg(bar + 1).arg(timeline_.bars.size()), false);
+        }
+    }
+    // A looping selection stays: the boxes show where the music is.
+    if (loopSelection_)
+        return;
     const auto* cue = zub::scoretiming::cueAt(timeline_, seconds);
     // Of the events that begin together (the latest in the text first) the caret goes behind the
     // last one the preview shows: a hidden melody's voice has no note there.
@@ -1334,9 +1442,68 @@ void ScoreTabs::followAt(double seconds) {
     updateScoreHighlights(); // now, not on the highlight timer: the caret line and the boxes agree
 }
 
+// Play from Start: from 0, also while playing (or preparing: the audio starts at 0 then).
+void ScoreTabs::playFromStart() {
+    if (onSongTab() || !scorePreview_->playEnabled())
+        return;
+    barCaret_.reset();
+    loopSelection_.reset();
+    if (scorePlayer_->isPlaying() && !playingWav_.empty()) {
+        seekTo(0.0);
+        return;
+    }
+    playFrom_ = 0.0;
+    if (!playbackRunner_->isRunning())
+        startPlayback();
+}
+
+// Previous Bar / Next Bar: while playing the music jumps there; idle the caret goes before the
+// bar's first note, and Play starts at that bar (in that pass, should it be repeated).
+void ScoreTabs::stepBar(bool forward) {
+    SongEditor* editor = currentEditor();
+    if (!editor || onSongTab() || !scoreLinksFresh_ || timeline_.bars.empty())
+        return;
+    const bool playing = following_; // also right after a seek, while the player loads
+    const double now = playing ? followSeconds_ : startSeconds().value_or(0.0);
+    const auto target = forward ? zub::scoretiming::nextBar(timeline_, now)
+                                : zub::scoretiming::previousBar(timeline_, now);
+    if (!target)
+        return;
+    if (playing) {
+        loopSelection_.reset();
+        seekTo(*target);
+        return;
+    }
+    // The first note at or after the bar's start (cues are in time, then text order).
+    const auto first = std::ranges::find_if(
+        timeline_.cues, [&](const auto& cue) { return cue.seconds >= *target - 1e-6; });
+    if (first == timeline_.cues.end())
+        return;
+    editor->selectByteRange(first->event.begin, first->event.begin, false);
+    barCaret_ = std::pair(editor->cursorByteOffset(), *target);
+    endedAt_.reset();
+    updateScoreHighlights();
+}
+
+// While playing: the player and the cursor go to `seconds` at once (the player reports its new
+// position a moment later; followTick waits for it).
+void ScoreTabs::seekTo(double seconds) {
+    if (playingWav_.empty())
+        return;
+    const qint64 ms = std::llround(seconds * 1000.0);
+    scorePlayer_->play(playingWav_, ms);
+    seekMs_ = ms;
+    seekGuard_.start();
+    playFrom_ = seconds;
+    endedAt_.reset();
+    followOffset_.reset();
+    followAt(seconds);
+}
+
 // Played to the end (of the music, or of the audio when there is no timeline): the caret stays
 // behind the last note, and Play from there (the caret unmoved) plays the whole score again.
 void ScoreTabs::playbackEnded() {
+    loopSelection_.reset();
     SongEditor* editor = currentEditor();
     if (following_ && editor && !onSongTab() && !editor->selectedByteRange())
         endedAt_ = editor->cursorByteOffset();
@@ -1365,17 +1532,18 @@ void ScoreTabs::showSounding(double seconds) {
                 if (link->head)
                     notes.append(link->position);
             } else
-                texts.append({link->position, static_cast<int>(
-                                                QString::fromUtf8(
-                                                    timelineText_.data() + sound.range.begin,
-                                                    static_cast<qsizetype>(sound.range.end -
-                                                                           sound.range.begin))
-                                                    .size())});
+                texts.append(
+                    {link->position,
+                     static_cast<int>(QString::fromUtf8(timelineText_.data() + sound.range.begin,
+                                                        static_cast<qsizetype>(sound.range.end -
+                                                                               sound.range.begin))
+                                          .size())});
         }
     }
     scorePreview_->setSoundingNotes(notes, texts);
     // Every 30 ms tick: the editor only when the sounding parts changed (it converts the text).
-    if (SongEditor* editor = currentEditor(); editor && (editor != markedEditor_ || ranges != markedRanges_)) {
+    if (SongEditor* editor = currentEditor();
+        editor && (editor != markedEditor_ || ranges != markedRanges_)) {
         editor->setPlaybackMarks(ranges);
         markedEditor_ = editor;
         markedRanges_ = ranges;
@@ -1441,6 +1609,7 @@ void ScoreTabs::showScoreResult(const ScoreResult& result) {
     buildTimeline(result);
     indexScoreEvents();
     updateScoreHighlights();
+    updateKeyActions(); // Previous/Next Bar need this timeline
 }
 
 // The music events of the score text the preview was built from, and which links of the preview
@@ -1462,9 +1631,9 @@ void ScoreTabs::indexScoreEvents() {
             const auto offset = zub::scoreregion::offsetOf(text, position.y(), position.x());
             // A note's own link starts with its pitch (or `r`, `q`, a chord's `<`); a slur's `(`,
             // a tie's `~` or a `\glissando` written after it link there too.
-            const bool head = offset && *offset < text.size() &&
-                              (std::isalpha(static_cast<unsigned char>(text[*offset])) ||
-                               text[*offset] == '<');
+            const bool head =
+                offset && *offset < text.size() &&
+                (std::isalpha(static_cast<unsigned char>(text[*offset])) || text[*offset] == '<');
             if (offset)
                 linkOffsets_.push_back({*offset, position, head});
             const auto event =
@@ -1512,7 +1681,14 @@ void ScoreTabs::updateKeyActions() {
     }
     insertStagedAction_->setEnabled(staged);
     clearStagedAction_->setEnabled(staged);
-    playAction_->setEnabled(onScore && scorePreview_->playEnabled());
+    const bool canPlay = onScore && scorePreview_->playEnabled();
+    playAction_->setEnabled(canPlay);
+    playFromStartAction_->setEnabled(canPlay);
+    repeatAction_->setEnabled(canPlay);
+    // Bars need the timeline of the text as it is (an edit since the build: none).
+    const bool bars = canPlay && scoreLinksFresh_ && !timeline_.bars.empty();
+    previousBarAction_->setEnabled(bars);
+    nextBarAction_->setEnabled(bars);
     rebuildAction_->setEnabled(onScore);
 }
 

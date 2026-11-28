@@ -161,6 +161,11 @@ struct AppTestAccess {
     static void followAt(MainWindow& w, double seconds) { w.scores_->followAt(seconds); }
     static bool following(MainWindow& w) { return w.scores_->following_; }
     static void stopPlayback(MainWindow& w) { w.scores_->stopPlayback(); }
+    static void playFromStart(MainWindow& w) { w.scores_->playFromStart(); }
+    static void stepBar(MainWindow& w, bool forward) { w.scores_->stepBar(forward); }
+    static void updateKeyActions(MainWindow& w) { w.scores_->updateKeyActions(); }
+    static QLabel* scoreStatus(ScorePreviewPane& p) { return p.status_; }
+    static const QList<QToolButton*>& transportButtons(ScorePreviewPane& p) { return p.transport_; }
     static QTimer* followTimer(MainWindow& w) { return w.scores_->followTimer_; }
 
     // The preview and the score preview

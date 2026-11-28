@@ -27,6 +27,7 @@ enum class Kind { Note, ChordName, Melody, Lyric };
 struct Note {
     double whole = 0;  // moment in whole notes from the start (a grace note's offset included)
     double length = 0; // the event's duration in whole notes (0: not listed)
+    std::optional<double> bar; // where its bar begins, whole notes (none in a \partial bar)
     Kind kind = Kind::Note;
     int line = 0;     // 1-based, as in LilyPond's point-and-click links
     int column = 0;   // 0-based, code points
@@ -53,6 +54,9 @@ struct Sound {
 
 struct Timeline {
     std::vector<Cue> cues;      // by time, then by position; one per event and pass
+    std::vector<double> bars;   // the seconds each bar of the played (unfolded) music begins,
+                                // from 0; empty for a list without bars (bars of rests only and
+                                // nothing else are missing)
     std::vector<Sound> sounds;  // by start, then by position; every part, one per item and pass
     std::size_t firstBegin = 0; // where the first music event of the first \score begins
     std::size_t unmapped = 0;   // notes of the list (of the score's file) in no music event (staff
@@ -96,6 +100,16 @@ std::vector<Sound> soundingAt(const Timeline& timeline, double seconds);
 // had no lengths); nothing for an empty timeline. The audio goes on after it (the soundfont's
 // release), which the player need not wait for.
 std::optional<double> musicEnd(const Timeline& timeline);
+
+// Bars, for Previous Bar / Next Bar and "Bar 2 of 16": the index of the bar playing at `seconds`
+// (0 before the first; bars must not be empty).
+std::size_t barAt(const Timeline& timeline, double seconds);
+// Where Previous Bar goes from `seconds`: the start of its bar when more than `again` seconds
+// into it (hear the bar again), else the start of the bar before (the first bar: its start).
+inline constexpr double barAgain = 0.5;
+std::optional<double> previousBar(const Timeline& timeline, double seconds);
+// Where Next Bar goes: the start of the next bar; nothing in the last bar.
+std::optional<double> nextBar(const Timeline& timeline, double seconds);
 
 // The cue playing at `seconds`: the latest one that has begun (the latest of equal times in text
 // order); nullptr before the first.

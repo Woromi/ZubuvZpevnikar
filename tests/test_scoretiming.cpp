@@ -128,7 +128,44 @@ TEST_CASE("Note list: kind and length", "[scoretiming]") {
     CHECK(notes[4].kind == timing::Kind::Note); // the old format: no length
     CHECK(notes[4].length == 0);
     CHECK(notes[4].file == "/old.ly");
+    CHECK(!notes[0].bar); // lists before the bar buttons
 }
+
+TEST_CASE("Note list: where the note's bar begins", "[scoretiming]") {
+    const auto notes = timing::parseNotes("n:3/4 1 1 0 1 7 19 1 4 /x.ly\n"
+                                          "c:-1/4 0 1 0 1 6 33 3 8 /x.ly\n" // after a \\partial
+                                          "n:3 1 1 0 1 7 19 1 4 /x.ly\n"    // no denominator
+                                          "n:3/0 1 1 0 1 7 19 1 4 /x.ly\n"  // a zero one
+                                          "n: 1 1 0 1 7 19 1 4 /x.ly\n");
+    REQUIRE(notes.size() == 2);
+    REQUIRE(notes[0].bar);
+    CHECK(*notes[0].bar == Approx(0.75));
+    CHECK(notes[0].whole == Approx(1.0));
+    CHECK(notes[0].file == "/x.ly");
+    REQUIRE(notes[1].bar);
+    CHECK(*notes[1].bar == Approx(-0.25));
+    CHECK(notes[1].kind == timing::Kind::ChordName);
+}
+
+TEST_CASE("Timeline: bars for Previous Bar and Next Bar", "[scoretiming]") {
+    timing::Timeline t;
+    CHECK(!timing::previousBar(t, 1.0));
+    CHECK(!timing::nextBar(t, 1.0));
+    t.bars = {0.0, 2.0, 4.0, 6.0};
+    CHECK(timing::barAt(t, 0.0) == 0);
+    CHECK(timing::barAt(t, 1.99) == 0);
+    CHECK(timing::barAt(t, 2.0) == 1);
+    CHECK(timing::barAt(t, 99) == 3);
+    // Well into a bar: its start (hear it again); right at its start: the bar before.
+    CHECK(*timing::previousBar(t, 3.0) == Approx(2.0));
+    CHECK(*timing::previousBar(t, 2.3) == Approx(0.0));
+    CHECK(*timing::previousBar(t, 2.0) == Approx(0.0));
+    CHECK(*timing::previousBar(t, 0.2) == Approx(0.0)); // the first bar: its start
+    CHECK(*timing::nextBar(t, 0.0) == Approx(2.0));
+    CHECK(*timing::nextBar(t, 3.0) == Approx(4.0));
+    CHECK(!timing::nextBar(t, 6.5)); // the last bar
+}
+
 
 TEST_CASE("Tempo map: whole notes to seconds across tempo changes", "[scoretiming][midi]") {
     // 96 ticks per quarter: 500000 us (120) from the start, 1000000 us (60) from tick 96
@@ -462,4 +499,19 @@ TEST_CASE("Timeline: where the music ends", "[scoretiming]") {
     timing::Timeline cuesOnly;
     cuesOnly.cues = {{0.0, {0, 1}}, {2.5, {2, 3}}};
     CHECK(*timing::musicEnd(cuesOnly) == Approx(2.5));
+}
+
+TEST_CASE("Timeline: the bars of the note list", "[scoretiming]") {
+    // Sing's list with bars: the one bar of the score, begun at 0.
+    Sing f;
+    f.notes = replaceAll(replaceAll(replaceAll(replaceAll("\n" + f.notes, "\nn ", "\nn:0/1 "),
+                                               "\nc ", "\nc:0/1 "),
+                                    "\nl ", "\nl:0/1 "),
+                         "\nm ", "\nm:0/1 ");
+    f.notes = "n:-1/4 0 1 0 1 1 0 1 4 " + f.copyFile.string() + "\n" + f.notes;
+    const auto result = timing::buildTimeline(f.source());
+    REQUIRE(result);
+    // The \\partial bar before the music begins at 0 too: one bar.
+    REQUIRE(result->bars.size() == 1);
+    CHECK(result->bars.front() == Approx(0.0));
 }

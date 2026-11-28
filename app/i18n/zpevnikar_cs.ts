@@ -1879,16 +1879,16 @@ Balíček zpěvníku: %3</translation>
         <translation>Přehrát</translation>
     </message>
     <message>
-        <source>Stop</source>
-        <translation>Zastavit</translation>
+        <source>Pause</source>
+        <translation>Pozastavit</translation>
+    </message>
+    <message>
+        <source>Pause%1</source>
+        <translation>Pozastavit%1</translation>
     </message>
     <message>
         <source>Play the score%1</source>
         <translation>Přehrát noty%1</translation>
-    </message>
-    <message>
-        <source>Stop playing%1</source>
-        <translation>Zastavit přehrávání%1</translation>
     </message>
     <message>
         <source>Rebuild the score%1</source>
@@ -1971,6 +1971,26 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Repeat</source>
         <translation>Repetice</translation>
+    </message>
+    <message>
+        <source>Play / Pause</source>
+        <translation>Přehrát / pozastavit</translation>
+    </message>
+    <message>
+        <source>Play from Start</source>
+        <translation>Přehrát od začátku</translation>
+    </message>
+    <message>
+        <source>Previous Bar</source>
+        <translation>Předchozí takt</translation>
+    </message>
+    <message>
+        <source>Next Bar</source>
+        <translation>Další takt</translation>
+    </message>
+    <message>
+        <source>Repeat the selection, or the whole score</source>
+        <translation>Opakovat výběr, nebo celé noty</translation>
     </message>
     <message>
         <source>Play the selected notes twice: \repeat volta 2 { ... }</source>
@@ -2061,8 +2081,9 @@ Balíček zpěvníku: %3</translation>
         <translation>Vymazat připravené noty</translation>
     </message>
     <message>
-        <source>Play / Stop</source>
-        <translation>Přehrát / zastavit</translation>
+        <source>Repeat</source>
+        <comment>playback: loop the music</comment>
+        <translation>Opakovat</translation>
     </message>
     <message>
         <source>Rebuild Score Preview</source>
@@ -2131,6 +2152,10 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Playing</source>
         <translation>Hraje</translation>
+    </message>
+    <message>
+        <source>Bar %1 of %2</source>
+        <translation>Takt %1 z %2</translation>
     </message>
     <message>
         <source>A chord is not closed (a &gt; is missing): nothing was deleted.</source>

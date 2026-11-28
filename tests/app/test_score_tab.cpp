@@ -863,3 +863,106 @@ TEST_CASE("Score tab: Alt+N inserts staged notes, Ctrl+Return opens a line", "[a
     CHECK(!A::scores(s.window)->playAction()->isEnabled());
     CHECK(!act->isEnabled());
 }
+
+TEST_CASE("Score tab: Play from Start, Previous and Next Bar, Repeat", "[app][score][playback]") {
+    ScoreWindow s;
+    auto* player = new apptest::SilentPlayer;
+    A::replacePlayer(s.window, player);
+    SongEditor* ed = s.editor();
+    const auto events = zub::scoreregion::musicEvents(ed->editorText());
+    REQUIRE(events.size() > 4);
+    // An injected timeline: a note a second, bars of two notes (0, 2, 4 s), the end at 5 s.
+    auto& timeline = A::timeline(s.window);
+    timeline.firstBegin = events[0].begin;
+    using zub::scoretiming::Kind;
+    for (std::size_t i = 0; i < 5; ++i) {
+        const auto at = static_cast<double>(i);
+        timeline.cues.push_back({at, events[i]});
+        timeline.sounds.push_back({at, at + 1, Kind::Note, events[i]});
+    }
+    timeline.bars = {0.0, 2.0, 4.0};
+    A::setScoreLinksFresh(s.window, true);
+    PlaybackResult rendered;
+    rendered.success = true;
+    rendered.wav = "/nonexistent/x.wav";
+    ScorePreviewPane* pane = A::scorePreview(s.window);
+    const auto status = [&] { return A::scoreStatus(*pane)->text(); };
+
+    // Without sound (no fluidsynth in the tests) only Play shows.
+    for (QToolButton* button : A::transportButtons(*pane))
+        CHECK(button->isHidden());
+
+    // Idle: Next Bar puts the caret before the next bar's first note, and Play starts there.
+    ed->setCursorByteOffset(events[0].begin, false);
+    A::stepBar(s.window, true);
+    CHECK(ed->cursorByteOffset() == events[2].begin);
+    CHECK(A::startSeconds(s.window) == 2.0);
+    A::stepBar(s.window, true);
+    CHECK(ed->cursorByteOffset() == events[4].begin);
+    A::stepBar(s.window, true); // the last bar: nothing further
+    CHECK(ed->cursorByteOffset() == events[4].begin);
+    A::stepBar(s.window, false); // at a bar's start: the bar before
+    CHECK(ed->cursorByteOffset() == events[2].begin);
+
+    // Playing: the bars jump, the status line names the bar.
+    A::playFromCursor(s.window);
+    A::showPlaybackResult(s.window, rendered);
+    REQUIRE(player->played.size() == 1);
+    CHECK(player->played[0].second == 2000);
+    A::followAt(s.window, 2.1);
+    CHECK(status() == "Bar 2 of 3");
+    A::stepBar(s.window, true);
+    REQUIRE(player->played.size() == 2);
+    CHECK(player->played[1].second == 4000);
+    CHECK(ed->cursorByteOffset() == events[4].end);
+    CHECK(status() == "Bar 3 of 3");
+    // Previous Bar well into a bar: that bar again; at its start: the bar before.
+    A::followAt(s.window, 4.8);
+    A::stepBar(s.window, false);
+    CHECK(player->played.back().second == 4000);
+    A::stepBar(s.window, false);
+    CHECK(player->played.back().second == 2000);
+    CHECK(A::following(s.window));
+
+    // Play from Start while playing: back to 0, playing on.
+    A::playFromStart(s.window);
+    CHECK(player->played.back().second == 0);
+    CHECK(A::following(s.window));
+    // Paused: the status line says how the build went again.
+    A::stopPlayback(s.window);
+    CHECK(!status().startsWith("Bar"));
+
+    // Repeat, nothing selected: at the end the whole score again.
+    A::scores(s.window)->repeatAction()->setChecked(true);
+    ed->setCursorByteOffset(events[3].begin, false);
+    A::playFromCursor(s.window);
+    A::showPlaybackResult(s.window, rendered);
+    CHECK(player->played.back().second == 3000);
+    A::followAt(s.window, 5.0);
+    CHECK(player->played.back().second == 0);
+    CHECK(A::following(s.window));
+    A::stopPlayback(s.window);
+
+    // Repeat with a selection: its music loops, and the selection stays.
+    const std::pair selection{events[1].begin, events[2].end};
+    ed->selectByteRange(selection.first, selection.second, false);
+    A::playFromCursor(s.window);
+    A::showPlaybackResult(s.window, rendered);
+    CHECK(player->played.back().second == 1000);
+    A::followAt(s.window, 2.5);
+    CHECK(ed->selectedByteRange() == selection);
+    const auto playedBefore = player->played.size();
+    A::followAt(s.window, 3.0); // the end of its last note
+    REQUIRE(player->played.size() == playedBefore + 1);
+    CHECK(player->played.back().second == 1000);
+    CHECK(ed->selectedByteRange() == selection);
+    CHECK(A::following(s.window));
+    // The user clicks elsewhere: playback goes on from there, and the whole score loops.
+    ed->setCursorByteOffset(events[3].begin, false);
+    A::followAt(s.window, 1.2);
+    CHECK(player->played.back().second == 3000);
+    A::followAt(s.window, 5.0);
+    CHECK(player->played.back().second == 0);
+    A::stopPlayback(s.window);
+    A::scores(s.window)->repeatAction()->setChecked(false);
+}

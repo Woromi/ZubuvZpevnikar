@@ -57,8 +57,10 @@ bool appendIsNeutral(const std::string& content, const std::string& withPlayback
 
 // The Scheme of the playback score's note list: fixed text. A \\layout of the playback score
 // `\\consists` it in every Voice, TabVoice, ChordNames, Devnull (a melody without sound) and
-// Lyrics; for each note event (a lyric event in Lyrics) it appends a line "<kind> <moment main
-// num> <den> <moment grace num> <den> <line> <char> <length num> <den> <file>" (the origin as in
+// Lyrics; for each note event (a lyric event in Lyrics) it appends a line "<kind>:<bar num>/<den>
+// <moment main num> <den> <moment grace num> <den> <line> <char> <length num> <den> <file>" (the
+// bar: where the note's bar begins, its moment less measurePosition, left out in a \partial
+// bar, whose measurePosition is negative; the origin as in
 // LilyPond's point-and-click links; kind n: a staff's voice, c: chord names, m: the melody the
 // lyrics follow (a Devnull, or the Voice it sounds as: zubMelody), l: lyrics; the length is the
 // event's duration) and flushes it. The file is the relative playbackNotesName (lilypond works in
@@ -76,6 +78,10 @@ std::string loggerScheme() {
            "                  (where (and (ly:input-location? origin)\n"
            "                              (ly:input-file-line-char-column origin)))\n"
            "                  (now (ly:context-current-moment context))\n"
+           "                  (position (ly:context-property context 'measurePosition #f))\n"
+           "                  (bar (and (ly:moment? position)\n"
+           "                            (not (ly:moment<? position ZERO-MOMENT))\n"
+           "                            (ly:moment-sub now position)))\n"
            "                  (duration (ly:event-property event 'duration))\n"
            "                  (length (if (ly:duration? duration)\n"
            "                              (ly:duration-length duration)\n"
@@ -88,7 +94,10 @@ std::string loggerScheme() {
            "\" \"a\"))\n"
            "                          (set-port-encoding! port \"UTF-8\")))\n"
            "                 (format port \"~a ~a ~a ~a ~a ~a ~a ~a ~a ~a\\n\"\n"
-           "                   kind\n"
+           "                   (if bar\n"
+           "                       (format #f \"~a:~a/~a\" kind (ly:moment-main-numerator bar)\n"
+           "                               (ly:moment-main-denominator bar))\n"
+           "                       kind)\n"
            "                   (ly:moment-main-numerator now) (ly:moment-main-denominator now)\n"
            "                   (ly:moment-grace-numerator now) (ly:moment-grace-denominator now)\n"
            "                   (cadr where) (caddr where)\n"

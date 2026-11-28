@@ -34,7 +34,7 @@ public:
     void showBlocked(const QString& message);
     void clear(); // no score: empty view, no status, no errors
 
-    // Playback: the Play/Stop button and the tempo. Disabled with `reason` as its tooltip when
+    // Playback: the Play/Pause button and the tempo. Disabled with `reason` as its tooltip when
     // sound is not available (no fluidsynth or soundfont).
     enum class PlayState { Idle, Preparing, Playing };
     void setPlaybackAvailable(bool available, const QString& reason);
@@ -42,9 +42,14 @@ public:
     // The window's Play / Stop and Rebuild actions: the keys live there (the buttons have none),
     // their tooltips name them. The pane does not own them.
     void setKeyActions(QAction* play, QAction* rebuild);
-    bool playEnabled() const; // the Play / Stop button would work now
-    void pressPlay();         // what the button does: Play when idle, else Stop
-    void showPlaybackMessage(const QString& message, bool error); // in the status line
+    // The transport buttons beside Play (icons of the actions; hidden while sound is unavailable):
+    // Play from Start, Previous Bar, Next Bar, Repeat.
+    void setTransportActions(QAction* fromStart, QAction* previousBar, QAction* nextBar,
+                             QAction* repeat);
+    bool playEnabled() const; // the Play / Pause button would work now
+    void pressPlay();         // what the button does: Play when idle, else Pause
+    // In the status line; an empty message brings the build's status back ("Built in 1.2 s").
+    void showPlaybackMessage(const QString& message, bool error);
     double tempoFactor() const; // 0.5 ... 1.25 of the song's tempo
     // The staves of the shown score (zub::score::staves), one instrument choice each. A score with
     // one staff gets a combo in the toolbar, one with more an "Instruments..." button that opens a
@@ -166,6 +171,9 @@ private:
     bool playbackAvailable_ = true;
     QString unavailableReason_;
     QLabel* status_ = nullptr;
+    QString buildStatus_; // what the status line says about the build, between playbacks
+    bool buildStatusError_ = false;
+    QList<QToolButton*> transport_; // Play from Start, Previous Bar, Next Bar, Repeat
     QScrollArea* scroll_ = nullptr;
     SvgCanvas* canvas_ = nullptr;
     QListWidget* errors_ = nullptr;

@@ -121,6 +121,7 @@ std::vector<Note> parseNotes(std::string_view text) {
         Kind kind = Kind::Note;
         std::size_t i = 0;
         bool withLength = false;
+        std::optional<double> bar;
         if (!line.empty() && line[0] >= 'a' && line[0] <= 'z') {
             switch (line[0]) {
             case 'n':
@@ -140,6 +141,19 @@ std::vector<Note> parseNotes(std::string_view text) {
             }
             withLength = true;
             i = 1;
+            // ":<num>/<den>": where its bar begins (lists since the bar buttons).
+            if (i < line.size() && line[i] == ':') {
+                ++i;
+                long long num = 0, den = 0;
+                std::size_t at = i;
+                if (!readInt(line, at, num) || at >= line.size() || line[at] != '/')
+                    continue;
+                ++at;
+                if (!readInt(line, at, den) || den <= 0)
+                    continue;
+                bar = static_cast<double>(num) / static_cast<double>(den);
+                i = at;
+            }
         }
         long long v[8];
         const std::size_t count = withLength ? 8 : 6;
@@ -157,6 +171,7 @@ std::vector<Note> parseNotes(std::string_view text) {
         note.column = static_cast<int>(v[5]);
         if (withLength)
             note.length = static_cast<double>(v[6]) / static_cast<double>(v[7]);
+        note.bar = bar;
         note.file = std::string(line.substr(i + 1));
         notes.push_back(std::move(note));
     }
@@ -244,9 +259,12 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
     };
     std::vector<Raw> raw;
     std::vector<std::pair<double, double>> melody; // {moment, length} of the silent melody
+    std::vector<double> barStarts;                 // whole notes, one per note
     for (const Note& note : parseNotes(source.notes)) {
         if (fs::path(note.file).lexically_normal() != copyFile)
             continue;
+        if (note.bar)
+            barStarts.push_back(*note.bar);
         if (note.kind == Kind::Melody)
             melody.emplace_back(note.whole, note.length);
         const auto at = copyLines.offsetOf(note.line, note.column);
@@ -305,6 +323,17 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
         end = std::max(end, start + (r.length > 0 ? 0.0 : minimumSounding));
         timeline.sounds.push_back({start, end, r.kind, r.range});
     }
+    // The first bar begins with the music, also when it is a \partial one (no bar logged) or
+    // holds only rests (no note logged).
+    if (!barStarts.empty())
+        timeline.bars.push_back(0.0);
+    for (const double whole : barStarts)
+        timeline.bars.push_back(tempo->seconds(std::max(0.0, whole)));
+    std::ranges::sort(timeline.bars);
+    timeline.bars.erase(std::ranges::unique(timeline.bars,
+                                            [](double a, double b) { return b - a < 1e-6; })
+                            .begin(),
+                        timeline.bars.end());
     std::ranges::sort(timeline.cues, [](const Cue& a, const Cue& b) {
         return a.seconds != b.seconds ? a.seconds < b.seconds : a.event.begin < b.event.begin;
     });
@@ -366,6 +395,29 @@ std::optional<double> musicEnd(const Timeline& timeline) {
     for (const Cue& cue : timeline.cues)
         end = std::max(end.value_or(cue.seconds), cue.seconds);
     return end;
+}
+
+std::size_t barAt(const Timeline& timeline, double seconds) {
+    const auto after = std::ranges::upper_bound(timeline.bars, seconds + 1e-6);
+    return after == timeline.bars.begin()
+               ? 0
+               : static_cast<std::size_t>(after - timeline.bars.begin()) - 1;
+}
+
+std::optional<double> previousBar(const Timeline& timeline, double seconds) {
+    if (timeline.bars.empty())
+        return std::nullopt;
+    const std::size_t bar = barAt(timeline, seconds);
+    if (seconds - timeline.bars[bar] > barAgain || bar == 0)
+        return timeline.bars[bar];
+    return timeline.bars[bar - 1];
+}
+
+std::optional<double> nextBar(const Timeline& timeline, double seconds) {
+    const auto after = std::ranges::upper_bound(timeline.bars, seconds + 1e-6);
+    if (after == timeline.bars.end())
+        return std::nullopt;
+    return *after;
 }
 
 const Cue* cueAt(const Timeline& timeline, double seconds) {

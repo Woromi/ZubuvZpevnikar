@@ -1339,12 +1339,17 @@ void MainWindow::createSongToolBar() {
         songMenu_->addAction(action);
     songMenu_->addSeparator();
     songMenu_->addAction(newScoreAction_);
-    songMenu_->addAction(scores_->playAction()); // Ctrl+Space, on a score tab
+    // The score tab's playback (Ctrl+Space Play / Pause ...), on a score tab.
+    for (QAction* action : {scores_->playAction(), scores_->playFromStartAction(),
+                            scores_->previousBarAction(), scores_->nextBarAction(),
+                            scores_->repeatAction()})
+        songMenu_->addAction(action);
 
     // The score tab's window keys work on the song page only (Ctrl+R is the Songbooks
     // page's Build there).
     for (QAction* action :
-         {scores_->insertStagedAction(), scores_->clearStagedAction(), scores_->playAction()}) {
+         {scores_->insertStagedAction(), scores_->clearStagedAction(), scores_->playAction(),
+          scores_->playFromStartAction(), scores_->previousBarAction(), scores_->nextBarAction()}) {
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         songPage_->addAction(action);
     }

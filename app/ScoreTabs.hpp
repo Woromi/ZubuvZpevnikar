@@ -109,7 +109,11 @@ public:
     // score tab is current.
     QAction* insertStagedAction() const { return insertStagedAction_; } // Alt+N, needs staged notes
     QAction* clearStagedAction() const { return clearStagedAction_; } // no key (Escape is per tab)
-    QAction* playAction() const { return playAction_; }               // Ctrl+Space: Play / Stop
+    QAction* playAction() const { return playAction_; }               // Ctrl+Space: Play / Pause
+    QAction* playFromStartAction() const { return playFromStartAction_; } // Ctrl+Shift+Space
+    QAction* previousBarAction() const { return previousBarAction_; }     // Alt+PgUp
+    QAction* nextBarAction() const { return nextBarAction_; }             // Alt+PgDown
+    QAction* repeatAction() const { return repeatAction_; } // loop the selection or the score
     QAction* fretboardAction() const { return fretboardAction_; } // the score tabs' fretboard
     QAction* rebuildAction() const { return rebuildAction_; } // Ctrl+R: Rebuild Score Preview
 
@@ -179,7 +183,11 @@ private:
     // tempo map) tells where in the audio the cursor's note sounds, and which note sounds now.
     void buildTimeline(const ScoreResult& result);
     std::optional<double> startSeconds() const; // where Play starts for the cursor or selection
-    void rememberPlayStart() { playFrom_ = startSeconds(); } // Play was asked for
+    void rememberPlayStart(); // Play was asked for: where it starts, what Repeat loops
+    void startPlayback();     // renders (or takes the cached audio) and plays from playFrom_
+    void playFromStart();
+    void stepBar(bool forward); // Previous Bar / Next Bar
+    void seekTo(double seconds); // while playing: the player and the cursor go there
     void startFollowing();                                   // the cursor follows the playing notes
     void stopFollowing();              // the cursor stays at the last note played
     void followTick();                 // a timer: the player's position -> followAt
@@ -252,6 +260,15 @@ private:
     qint64 seekMs_ = -1;               // the position the player was just sent to, else -1
     QElapsedTimer seekGuard_;
     std::optional<std::size_t> followOffset_; // where following put the cursor
+    double followSeconds_ = 0;                // the time followAt last showed
+    std::optional<std::size_t> shownBar_;     // the bar the status line names while playing
+    // Repeat with a selection: the selection stays while its music loops (seconds, first pass).
+    std::optional<std::pair<std::size_t, std::size_t>> loopSelection_;
+    double loopStart_ = 0;
+    double loopEnd_ = 0;
+    // Previous/Next Bar while idle put the caret before a bar's first note: which pass of it (a
+    // repeat plays the same text twice), while the caret stays there.
+    std::optional<std::pair<std::size_t, double>> barCaret_;
     QPointer<SongEditor> markedEditor_;       // the editor that has playback marks
     std::vector<std::pair<std::size_t, std::size_t>> markedRanges_; // ... and which
     std::string timelineText_; // the score text timeline_ was built for
@@ -267,6 +284,10 @@ private:
     QAction* insertStagedAction_ = nullptr;
     QAction* clearStagedAction_ = nullptr;
     QAction* playAction_ = nullptr;
+    QAction* playFromStartAction_ = nullptr;
+    QAction* previousBarAction_ = nullptr;
+    QAction* nextBarAction_ = nullptr;
+    QAction* repeatAction_ = nullptr;
     QAction* rebuildAction_ = nullptr;
     QAction* soundAction_ = nullptr;               // "Sound": clicking a fret plays the note
     std::filesystem::path scoreMidi_;              // the MIDI file of the latest successful build

@@ -1,7 +1,6 @@
 #include "ScorePreviewPane.hpp"
 
 #include "KeyTips.hpp"
-
 #include "ScoreInputBar.hpp"
 #include "ScoreRunner.hpp"
 #include "convert.hpp"
@@ -30,6 +29,7 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSettings>
+#include <QStyle>
 #include <QSvgRenderer>
 #include <QToolButton>
 #include <QUrl>
@@ -156,7 +156,8 @@ ParsedScore parseLinks(const QByteArray& svg, const QString& scorePath) {
                     font.setPixelSize(100);
                     const double width =
                         QFontMetricsF(font).horizontalAdvance(textBuffer) * fontSize / 100.0;
-                    links.back().textRight = std::max(links.back().textRight, textOrigin.x() + width);
+                    links.back().textRight =
+                        std::max(links.back().textRight, textOrigin.x() + width);
                 }
             } else if (depth == 1 && xml.name() == QLatin1String("a")) {
                 scoreAnchor = false;
@@ -694,6 +695,7 @@ private:
                 : std::max(highlightSize, characters * 8.0 + 6);
         return {at.x() - 3, at.y() - 16, width, 22};
     }
+
 public:
     std::optional<QRectF> soundingBox(int line, int column) const {
         const auto found = sounding_.find({line, column});
@@ -886,10 +888,9 @@ public:
         connect(save_, &QPushButton::clicked, this, [this] {
             const auto* instrument = zub::midi::findInstrument(choice().toStdString());
             // The amp sound is saved as General MIDI's distorted guitar (read back as amp).
-            const std::string_view name =
-                instrument && instrument->amp ? zub::midi::ampFileName
-                : instrument                   ? std::string_view(instrument->name)
-                                               : std::string_view();
+            const std::string_view name = instrument && instrument->amp ? zub::midi::ampFileName
+                                          : instrument ? std::string_view(instrument->name)
+                                                       : std::string_view();
             if (!name.empty() && onSave)
                 onSave(QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())));
         });
@@ -1039,7 +1040,21 @@ ScorePreviewPane::ScorePreviewPane(QWidget* parent)
     auto* toolbar = new QHBoxLayout;
     toolbar->setContentsMargins(4, 4, 4, 0);
     toolbar->addWidget(rebuild_);
+    toolbar->addSpacing(8);
+    for (int i = 0; i < 4; ++i) {
+        auto* button = new QToolButton(this);
+        button->setAutoRaise(true);
+        transport_.append(button);
+    }
+    transport_[0]->setObjectName(QStringLiteral("scorePlayFromStart"));
+    transport_[1]->setObjectName(QStringLiteral("scorePreviousBar"));
+    transport_[2]->setObjectName(QStringLiteral("scoreNextBar"));
+    transport_[3]->setObjectName(QStringLiteral("scoreRepeat"));
+    toolbar->addWidget(transport_[0]);
+    toolbar->addWidget(transport_[1]);
     toolbar->addWidget(play_);
+    toolbar->addWidget(transport_[2]);
+    toolbar->addWidget(transport_[3]);
     toolbar->addWidget(tempo_);
     toolbar->addLayout(instrumentSlot_);
     toolbar->addWidget(instrumentsButton_);
@@ -1104,8 +1119,9 @@ ScorePreviewPane::ScorePreviewPane(QWidget* parent)
 }
 
 void ScorePreviewPane::showBuilding() {
-    status_->setStyleSheet({});
-    status_->setText(tr("Building…"));
+    buildStatus_ = tr("Building…");
+    buildStatusError_ = false;
+    showPlaybackMessage({}, false);
     errors_->clear();
     errors_->hide();
 }
@@ -1123,9 +1139,10 @@ void ScorePreviewPane::showResult(const ScoreResult& result) {
     if (success)
         canvas_->setLinks(parseLinks(result.svg, toQString(result.scoreCopy)));
     if (success) {
-        status_->setStyleSheet({});
-        status_->setText(
-            tr("Built in %1 s").arg(static_cast<double>(result.elapsedMs) / 1000.0, 0, 'f', 1));
+        buildStatus_ =
+            tr("Built in %1 s").arg(static_cast<double>(result.elapsedMs) / 1000.0, 0, 'f', 1);
+        buildStatusError_ = false;
+        showPlaybackMessage({}, false);
         errors_->clear();
         errors_->hide();
         return;
@@ -1134,8 +1151,9 @@ void ScorePreviewPane::showResult(const ScoreResult& result) {
     QString text = tr("Build failed");
     if (canvas_->hasImage())
         text += tr(" — showing the last successful build");
-    status_->setText(text);
-    status_->setStyleSheet(QStringLiteral("color: #c0392b;"));
+    buildStatus_ = text;
+    buildStatusError_ = true;
+    showPlaybackMessage({}, false);
 
     errors_->clear();
     for (const zub::score::Error& error : result.errors) {
@@ -1239,8 +1257,9 @@ void ScorePreviewPane::showBlocked(const QString& message) {
     canvas_->clear();
     log_.clear();
     logButton_->setEnabled(false);
-    status_->setStyleSheet({});
-    status_->setText(tr("Not built"));
+    buildStatus_ = tr("Not built");
+    buildStatusError_ = false;
+    showPlaybackMessage({}, false);
     errors_->clear();
     new QListWidgetItem(message, errors_);
     errors_->show();
@@ -1265,16 +1284,18 @@ void ScorePreviewPane::setPlaybackAvailable(bool available, const QString& reaso
 void ScorePreviewPane::setPlayState(PlayState state) {
     playState_ = state;
     const bool idle = state == PlayState::Idle;
-    const QString text = idle ? tr("Play") : tr("Stop");
+    // As wide as the wider of its two texts: the row does not jump when it toggles.
+    play_->setMinimumWidth(0);
+    play_->setText(idle ? tr("Pause") : tr("Play"));
+    const int otherWidth = play_->sizeHint().width();
+    const QString text = idle ? tr("Play") : tr("Pause");
     play_->setText(text);
-    const char* icon = idle ? "media-playback-start" : "media-playback-stop";
-    if (QIcon::hasThemeIcon(QString::fromLatin1(icon))) {
-        play_->setIcon(QIcon::fromTheme(QString::fromLatin1(icon)));
-        play_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    } else {
-        play_->setIcon({});
-        play_->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    }
+    // The theme's icon, Qt's own without one (Windows), like the transport buttons beside it.
+    play_->setIcon(idle ? QIcon::fromTheme(QStringLiteral("media-playback-start"),
+                                           style()->standardIcon(QStyle::SP_MediaPlay))
+                        : QIcon::fromTheme(QStringLiteral("media-playback-pause"),
+                                           style()->standardIcon(QStyle::SP_MediaPause)));
+    play_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     const bool wasEnabled = play_->isEnabled();
     play_->setEnabled(playbackAvailable_ || !idle);
     const QString key = playAction_ && !playAction_->shortcut().isEmpty()
@@ -1284,7 +1305,11 @@ void ScorePreviewPane::setPlayState(PlayState state) {
     if (idle && !playbackAvailable_)
         play_->setToolTip(unavailableReason_);
     else
-        play_->setToolTip(idle ? tr("Play the score%1").arg(key) : tr("Stop playing%1").arg(key));
+        play_->setToolTip(idle ? tr("Play the score%1").arg(key) : tr("Pause%1").arg(key));
+    play_->setMinimumWidth(std::max(otherWidth, play_->sizeHint().width()));
+    // Without sound only Play shows (disabled, saying why).
+    for (QToolButton* button : transport_)
+        button->setVisible(playbackAvailable_ && button->defaultAction());
     if (wasEnabled != play_->isEnabled())
         emit playEnabledChanged();
 }
@@ -1314,8 +1339,22 @@ void ScorePreviewPane::pressPlay() {
 }
 
 void ScorePreviewPane::showPlaybackMessage(const QString& message, bool error) {
-    status_->setStyleSheet(error ? QStringLiteral("color: #c0392b;") : QString());
-    status_->setText(message);
+    const bool build = message.isEmpty();
+    status_->setStyleSheet((build ? buildStatusError_ : error) ? QStringLiteral("color: #c0392b;")
+                                                               : QString());
+    status_->setText(build ? buildStatus_ : message);
+}
+
+void ScorePreviewPane::setTransportActions(QAction* fromStart, QAction* previousBar,
+                                           QAction* nextBar, QAction* repeat) {
+    const QList<QAction*> actions{fromStart, previousBar, nextBar, repeat};
+    for (int i = 0; i < transport_.size(); ++i) {
+        transport_[i]->setDefaultAction(actions[i]);
+        // Icons; a theme without one (and no Qt fallback: Repeat) shows the text.
+        transport_[i]->setToolButtonStyle(actions[i]->icon().isNull() ? Qt::ToolButtonTextOnly
+                                                                      : Qt::ToolButtonIconOnly);
+    }
+    setPlayState(playState_);
 }
 
 double ScorePreviewPane::tempoFactor() const {
