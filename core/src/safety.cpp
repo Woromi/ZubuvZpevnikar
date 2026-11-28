@@ -108,6 +108,7 @@ constexpr std::array kKnown = std::to_array<std::string_view>({
     "foreignlanguage",
     "gtab",
     "gtabtrans",
+    "hideonlargepaper",
     "idxaltentry",
     "idxauthfont",
     "idxbgcolor",
