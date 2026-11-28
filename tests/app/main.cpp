@@ -6,10 +6,10 @@
 #include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
-#include <QtLogging>
-#include <cstdio>
 #include <QTemporaryDir>
+#include <QtLogging>
 #include <catch2/catch_session.hpp>
+#include <cstdio>
 
 namespace {
 // The offscreen platform warns about size hints on every window: not worth the noise.
@@ -44,7 +44,8 @@ int main(int argc, char** argv) {
         qputenv("ALSA_CONFIG_PATH", "/nonexistent/zub-test-no-sound");
     }
 
-    // Alive for the whole run; every test process (ctest runs one test case per process) gets its own.
+    // Alive for the whole run; every test process (ctest runs one test case per process) gets its
+    // own.
     QTemporaryDir state;
     if (!state.isValid())
         return 2;
@@ -62,6 +63,11 @@ int main(int argc, char** argv) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                        QString::fromUtf8(dir + "/config"));
 #endif
+
+    // The tests run untranslated; KDE's libraries (the Breeze style of the screenshots) would
+    // otherwise install Qt's translations of the desktop's language (as the app does without
+    // LANGUAGE, see app/main.cpp).
+    qputenv("LANGUAGE", "en");
 
     // Qt must not see (and complain about) Catch's command line.
     int qtArgc = 1;

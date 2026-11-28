@@ -2,16 +2,16 @@
 #include "MainWindow.hpp"
 
 #include <QApplication>
-#include <QIcon>
-#include <QSettings>
 #include <QByteArrayView>
 #include <QCommandLineParser>
+#include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
-#include <QTranslator>
-#include <QString>
+#include <QSettings>
 #include <QStatusBar>
+#include <QString>
 #include <QTimer>
+#include <QTranslator>
 #include <zub/core/version.hpp>
 
 namespace {
@@ -41,12 +41,21 @@ QIcon appIcon() {
 } // namespace
 
 int main(int argc, char* argv[]) {
-    QApplication app(argc, argv);
-
-    const auto version = zub::version();
     // Organization + application name decide the QSettings and QStandardPaths locations.
     QApplication::setOrganizationName(QStringLiteral("Modrozoubek"));
     QApplication::setApplicationName(QStringLiteral("ZubuvZpevnikar"));
+    // KDE's libraries (the Plasma platform theme, the Breeze style) install Qt's own translations
+    // for the language of the environment as they load: with English chosen on a Czech desktop,
+    // menus said "Ctrl+Mezerník" and buttons "Zrušit". A chosen language goes into LANGUAGE before
+    // any of them loads. (Programs whose output the app reads run with LC_ALL=C, which gettext
+    // puts before LANGUAGE.)
+    if (const QString language = QSettings().value(QStringLiteral("ui/language")).toString();
+        !language.isEmpty())
+        qputenv("LANGUAGE", language.toUtf8());
+
+    QApplication app(argc, argv);
+
+    const auto version = zub::version();
     QApplication::setApplicationDisplayName(QStringLiteral("Zpěvníkář"));
     QApplication::setDesktopFileName(QStringLiteral("zpevnikar"));
     QApplication::setApplicationVersion(QString::fromUtf8(QByteArrayView{version}));
@@ -61,14 +70,13 @@ int main(int argc, char* argv[]) {
     parser.setApplicationDescription(QCoreApplication::translate(
         "main", "Song editor and songbook assembler for a ZubuvZpevnik song library"));
     // Our own help option: Qt's Czech translation lacks the text of addHelpOption's.
-    const QCommandLineOption helpOption(
-        QStringList{QStringLiteral("h"), QStringLiteral("help")
+    const QCommandLineOption helpOption(QStringList{QStringLiteral("h"), QStringLiteral("help")
 #ifdef Q_OS_WIN
-                    ,
-                    QStringLiteral("?")
+                                                                             ,
+                                                    QStringLiteral("?")
 #endif
-        },
-        QCoreApplication::translate("main", "Shows this help."));
+                                        },
+                                        QCoreApplication::translate("main", "Shows this help."));
     parser.addOption(helpOption);
     parser.addVersionOption();
     // --songbook: the option's older name, still read.
