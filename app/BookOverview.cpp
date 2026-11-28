@@ -1,11 +1,11 @@
 #include "BookOverview.hpp"
 
 #include "StatusColors.hpp"
-
 #include "convert.hpp"
 
 #include <QBrush>
 #include <QColor>
+#include <QEvent>
 #include <QFont>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -96,41 +96,65 @@ void BookOverview::setChecks(const QString& bookId, const QString& heading, bool
         }
     }
     const std::vector<QString> collapsed = collapsed_;
+    ready_ = ready;
+    checks_ = checks;
     heading_->setText(heading);
     heading_->setStyleSheet(ready ? QStringLiteral("color: #2e7d32;") : QString());
     tree_->clear();
+    const auto markRow = [](QTreeWidgetItem* row, statuscolors::Mark mark, const QString& text) {
+        row->setIcon(0, statuscolors::markIcon(mark));
+        row->setText(0, text);
+    };
+    // Only the checks that found something; the others are one grey line at the end.
+    QStringList passed;
     for (const Check& check : checks) {
-        const QString mark = check.songs.empty()                   ? QStringLiteral("✓")
-                             : check.severity == Severity::Blocker ? QStringLiteral("✗")
-                             : check.severity == Severity::ToFix   ? QStringLiteral("⚠")
-                                                                   : QStringLiteral("•");
-        auto* row = new QTreeWidgetItem(
-            tree_, {QStringLiteral("%1  %2 (%3)").arg(mark, check.title).arg(check.songs.size())});
+        if (check.songs.empty()) {
+            passed << check.title;
+            continue;
+        }
+        const auto mark = check.severity == Severity::Blocker ? statuscolors::Mark::Error
+                          : check.severity == Severity::ToFix ? statuscolors::Mark::Warning
+                                                              : statuscolors::Mark::Note;
+        auto* row = new QTreeWidgetItem(tree_);
+        markRow(row, mark, QStringLiteral("%1 (%2)").arg(check.title).arg(check.songs.size()));
         row->setData(0, nameRole, check.title);
         row->setFlags(Qt::ItemIsEnabled);
-        if (!check.songs.empty()) {
-            QFont bold = row->font(0);
-            bold.setBold(check.severity != Severity::Note);
-            row->setFont(0, bold);
-            const QColor color = check.severity == Severity::Blocker
-                                     ? statuscolors::error(palette())
-                                 : check.severity == Severity::ToFix
-                                     ? statuscolors::warning(palette())
-                                     : palette().color(QPalette::Text);
-            row->setForeground(0, color);
-        } else {
-            row->setForeground(0, palette().brush(QPalette::Disabled, QPalette::Text));
-        }
+        QFont bold = row->font(0);
+        bold.setBold(check.severity != Severity::Note);
+        row->setFont(0, bold);
+        const QColor color = check.severity == Severity::Blocker ? statuscolors::error(palette())
+                             : check.severity == Severity::ToFix ? statuscolors::warning(palette())
+                                                                 : palette().color(QPalette::Text);
+        row->setForeground(0, color);
         for (const Song& song : check.songs) {
             auto* item = new QTreeWidgetItem(row, {song.text});
             item->setData(0, nameRole, toQString(song.inputName));
             item->setData(0, pathRole, toQString(song.path));
             item->setToolTip(0, toQString(song.inputName));
+            // A song the library does not have: marked as on the Contents tab.
+            if (song.path.empty() && check.severity == Severity::Blocker) {
+                item->setForeground(0, statuscolors::error(palette()));
+                item->setIcon(0, statuscolors::markIcon(statuscolors::Mark::Error));
+            }
         }
-        row->setExpanded(!check.songs.empty() && std::find(collapsed.begin(), collapsed.end(),
-                                                           check.title) == collapsed.end());
+        row->setExpanded(std::find(collapsed.begin(), collapsed.end(), check.title) ==
+                         collapsed.end());
+    }
+    if (!passed.isEmpty()) {
+        auto* row = new QTreeWidgetItem(tree_);
+        markRow(row, statuscolors::Mark::Passed,
+                tr("%n check(s) passed", nullptr, static_cast<int>(passed.size())));
+        row->setToolTip(0, passed.join(QLatin1Char('\n')));
+        row->setFlags(Qt::ItemIsEnabled);
+        row->setForeground(0, palette().brush(QPalette::Disabled, QPalette::Text));
     }
     updateButtons();
+}
+
+void BookOverview::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange && !bookId_.isEmpty())
+        setChecks(bookId_, heading_->text(), ready_, std::vector<Check>(checks_));
 }
 
 void BookOverview::setRemoveEnabled(bool enabled) {

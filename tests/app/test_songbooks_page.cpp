@@ -321,7 +321,8 @@ namespace {
 QTreeWidgetItem* overviewRow(SongbooksPage& page, const QString& title) {
     QTreeWidget* tree = A::overviewTree(*A::overview(page));
     for (int i = 0; i < tree->topLevelItemCount(); ++i)
-        if (tree->topLevelItem(i)->text(0).mid(3).startsWith(title))
+        if (QString text = tree->topLevelItem(i)->text(0);
+            (text.front().isLetter() ? text : text.mid(3)).startsWith(title)) // a glyph, or an icon
             return tree->topLevelItem(i);
     return nullptr;
 }
@@ -381,6 +382,14 @@ TEST_CASE("Songbooks page: the Overview says what keeps a book from printing", "
     CHECK(!has(slurp(fixture / "songbooks/check/check.tex"), "Gone/Missing"));
     CHECK(childTexts(overviewRow(*w.page, "Not in the song library")).isEmpty());
     CHECK(A::overviewHeading(*overview)->text().startsWith("4 to fix"));
+    // A check that finds nothing has no row of its own: one grey line names them all.
+    CHECK(overviewRow(*w.page, "Not in the song library") == nullptr);
+    QTreeWidget* checks = A::overviewTree(*overview);
+    QTreeWidgetItem* passed = checks->topLevelItem(checks->topLevelItemCount() - 1);
+    CHECK(passed->text(0).contains("passed"));
+    CHECK(passed->toolTip(0).contains("Not in the song library"));
+    for (int i = 0; i < checks->topLevelItemCount(); ++i)
+        CHECK(!checks->topLevelItem(i)->text(0).contains("(0)"));
 
     // A row the user collapsed stays so on a refresh of the same book.
     QTreeWidgetItem* unfitRow = overviewRow(*w.page, "Not marked as fitting A5");
@@ -425,7 +434,7 @@ TEST_CASE("Songbooks page: a book with nothing to fix is ready to print", "[app]
     QListWidget* books = A::homeBooks(*A::homePage(w.window));
     for (int i = 0; i < books->count(); ++i)
         if (books->item(i)->text().startsWith("Ready"))
-            shown = books->item(i)->text().contains("ready ✓");
+            shown = books->item(i)->text().contains("ready");
     CHECK(shown);
 }
 

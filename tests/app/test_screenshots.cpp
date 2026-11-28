@@ -1,6 +1,7 @@
 // Screenshots of the app's screens for a design review (hidden: run by hand with
 // ZUB_SCREENSHOT_DIR=<folder> zub_app_tests "[.screens]"; add a spec naming "tools", e.g.
 // "[.screens],[tools]", for the previews to build). Writes PNGs, checks nothing.
+// ZUB_SCREENSHOT_LANG=cs shows the Czech texts, ZUB_SCREENSHOT_WIDTH=1280 another window width.
 #include <QApplication>
 #include <QDir>
 #include <QIcon>
@@ -12,6 +13,7 @@
 #include <QTableView>
 #include <QTest>
 #include <QTimer>
+#include <QTranslator>
 #include <QTreeWidget>
 #include <catch2/catch_test_macros.hpp>
 #include <zub/core/songsuggest.hpp>
@@ -79,9 +81,20 @@ TEST_CASE("Screenshots of the screens", "[.screens]") {
     QIcon::setThemeName(QStringLiteral("breeze"));
     if (QStyleFactory::keys().contains(QStringLiteral("Breeze")))
         QApplication::setStyle(QStringLiteral("Breeze"));
+    // In another language: its translation, installed before the window makes its texts.
+    QTranslator translator;
+    if (const QString language = qEnvironmentVariable("ZUB_SCREENSHOT_LANG");
+        !language.isEmpty()) {
+        REQUIRE(translator.load(QLocale(language), QStringLiteral("zpevnikar"),
+                                QStringLiteral("_"), QStringLiteral(":/i18n")));
+        QApplication::installTranslator(&translator);
+    }
+    bool widthSet = false;
+    const int asked = qEnvironmentVariableIntValue("ZUB_SCREENSHOT_WIDTH", &widthSet);
+    const int width = widthSet ? asked : 1400;
     apptest::Fixture fixture(apptest::Fixture::Extras::Yes);
     MainWindow w;
-    w.resize(1400, 860);
+    w.resize(width, 860);
     w.show();
     w.activateWindow();
     REQUIRE(QTest::qWaitForWindowActive(&w));
@@ -89,9 +102,11 @@ TEST_CASE("Screenshots of the screens", "[.screens]") {
 
     A::showView(w, V::Home);
     A::refreshHome(w);
-    if (QTreeWidget* wishes = A::homeWishes(*A::homePage(w)); wishes->topLevelItemCount() > 0)
+    save(&w, QStringLiteral("01-home")); // as it opens: no wish chosen
+    if (QTreeWidget* wishes = A::homeWishes(*A::homePage(w)); wishes->topLevelItemCount() > 0) {
         wishes->setCurrentItem(wishes->topLevelItem(0));
-    save(&w, QStringLiteral("01-home"));
+        save(&w, QStringLiteral("01-home-wish-chosen"));
+    }
 
     A::showView(w, V::Songs);
     save(&w, QStringLiteral("02-songs"));

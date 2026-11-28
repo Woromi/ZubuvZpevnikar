@@ -110,6 +110,7 @@ public:
     QAction* insertStagedAction() const { return insertStagedAction_; } // Alt+N, needs staged notes
     QAction* clearStagedAction() const { return clearStagedAction_; } // no key (Escape is per tab)
     QAction* playAction() const { return playAction_; }               // Ctrl+Space: Play / Stop
+    QAction* fretboardAction() const { return fretboardAction_; } // the score tabs' fretboard
     QAction* rebuildAction() const { return rebuildAction_; } // Ctrl+R: Rebuild Score Preview
 
 signals:

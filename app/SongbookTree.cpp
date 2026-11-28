@@ -1,21 +1,22 @@
 #include "SongbookTree.hpp"
 
-#include "StatusColors.hpp"
-
 #include "SongPickerModel.hpp"
+#include "StatusColors.hpp"
 #include "convert.hpp"
 
 #include <QAction>
 #include <QBrush>
-#include <QIcon>
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QEvent>
 #include <QFont>
+#include <QIcon>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMimeData>
+#include <QTreeWidgetItemIterator>
 #include <algorithm>
 #include <map>
 
@@ -23,6 +24,7 @@ namespace {
 constexpr int uidRole = Qt::UserRole;
 constexpr int nameRole = Qt::UserRole + 1;
 constexpr int sectionRole = Qt::UserRole + 2; // true on a section's item
+constexpr int missingRole = Qt::UserRole + 3; // true on a song the library does not have
 
 const QString treeMimeType = QStringLiteral("application/x-zubuvzpevnik-tree-songs");
 } // namespace
@@ -65,10 +67,20 @@ QTreeWidgetItem* SongbookTree::addSong(QTreeWidgetItem* section, quint64 uid,
     item->setData(0, nameRole, toQString(inputName));
     item->setData(0, sectionRole, false);
     if (missing) { // an icon besides the colour: not by colour alone
+        item->setData(0, missingRole, true);
         item->setForeground(0, statuscolors::error(palette()));
-        item->setIcon(0, QIcon::fromTheme(QStringLiteral("dialog-error")));
+        item->setIcon(0, statuscolors::markIcon(statuscolors::Mark::Error));
     }
     return item;
+}
+
+void SongbookTree::changeEvent(QEvent* event) {
+    QTreeWidget::changeEvent(event);
+    if (event->type() != QEvent::PaletteChange)
+        return;
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+        if ((*it)->data(0, missingRole).toBool())
+            (*it)->setForeground(0, statuscolors::error(palette()));
 }
 
 bool SongbookTree::isSection(const QTreeWidgetItem* item) const {

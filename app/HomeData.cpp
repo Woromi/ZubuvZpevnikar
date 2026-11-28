@@ -166,8 +166,12 @@ HomeData buildHomeData(const SongTableModel& model, const std::filesystem::path&
         if (parsed) {
             book.songs = static_cast<int>(parsed->songs().size());
             // An empty book is not "ready": no status.
-            if (const auto r = checkSongbook(root, root / relative, *text, facts); r && book.songs > 0)
+            if (const auto r = checkSongbook(root, root / relative, *text, facts);
+                r && book.songs > 0) {
                 book.toFix = static_cast<int>(r->toFix());
+                book.blocking =
+                    static_cast<int>(r->missing.size() + r->unsafe.size() + r->files.size());
+            }
         }
         for (const auto& wish : zub::bookfile::wishes(*text)) {
             HomeWish w;

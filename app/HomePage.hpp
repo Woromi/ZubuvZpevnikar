@@ -4,12 +4,14 @@
 
 #include <QWidget>
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 class QAction;
 class QAbstractItemView;
 class QToolButton;
-class QGridLayout;
+class QHBoxLayout;
+class QVBoxLayout;
 class QLabel;
 class QListWidget;
 class QPushButton;
@@ -61,7 +63,9 @@ private:
     void fillSongs(QListWidget* list, QLabel* emptyLabel, const std::vector<HomeSong>& songs,
                    const QString& empty);
     // The list as tall as its rows, or only the grey line when it has none.
-    void showList(QAbstractItemView* list, QLabel* emptyLabel, const QString& empty);
+    // The list, or its grey line when empty; as tall as `shownRows` rows (all when not given).
+    void showList(QAbstractItemView* list, QLabel* emptyLabel, const QString& empty,
+                  std::optional<int> shownRows = std::nullopt);
     void placeCards(); // two columns when there is room, else one
     const HomeWish* selectedWish() const;
     void updateWishButtons();
@@ -73,7 +77,9 @@ private:
     QLabel* heading_ = nullptr;
     QLabel* summary_ = nullptr;
     QWidget* actions_ = nullptr;
-    QGridLayout* grid_ = nullptr;
+    QHBoxLayout* columns_ = nullptr; // the sections: in two columns, or all in the first
+    QVBoxLayout* left_ = nullptr;
+    QVBoxLayout* right_ = nullptr;
     QWidget* openedCard_ = nullptr;
     QWidget* addedCard_ = nullptr;
     QWidget* todoCard_ = nullptr;
@@ -101,5 +107,5 @@ private:
     QToolButton* wishMore_ = nullptr;
     QPushButton* wishAdd_ = nullptr;
     std::vector<HomeWish> wishList_;
-    int layoutKey_ = -1; // the columns and whether Recently added shows: what placeCards laid out
+    int columnCount_ = 0; // what placeCards laid out
 };

@@ -196,6 +196,7 @@ private:
     std::vector<std::filesystem::path> selectedSongPaths() const; // in the song table
     void showTableMenu(const QPoint& position);
     void updateLabelActions(); // enabled state and ★ check of the song toolbar's actions
+    void showFavourite(bool favourite); // the toolbar button's star
     void updateMarkChecked(); // enabled while the editor text has the "not checked yet" line
     void showSongbooks(); // the songbook assembler page
     void clearTidyChanges();

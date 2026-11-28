@@ -106,6 +106,14 @@
         <source>Check the songbook again (songs edited outside the app)</source>
         <translation>Zkontrolovat zpěvník znovu (písně upravené mimo aplikaci)</translation>
     </message>
+    <message numerus="yes">
+        <source>%n check(s) passed</source>
+        <translation>
+            <numerusform>%n kontrola bez nálezu</numerusform>
+            <numerusform>%n kontroly bez nálezu</numerusform>
+            <numerusform>%n kontrol bez nálezu</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>BookPreview</name>
@@ -530,9 +538,18 @@ Použijte vestavěný.</translation>
         </translation>
     </message>
     <message>
-        <source>ready ✓</source>
+        <source>ready</source>
         <comment>a songbook ready to print</comment>
-        <translation>připraven ✓</translation>
+        <translation>připraven</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n blocking</source>
+        <comment>songbook problems</comment>
+        <translation>
+            <numerusform>%n brání tisku</numerusform>
+            <numerusform>%n brání tisku</numerusform>
+            <numerusform>%n brání tisku</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%n to fix</source>

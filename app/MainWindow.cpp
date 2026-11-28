@@ -370,6 +370,7 @@ void MainWindow::createMenus() {
         else
             QSettings{}.setValue(showPreviewKey, false);
     });
+    view->addAction(scores_->fretboardAction()); // the score tabs' input panel
     QAction* fullScreen = view->addAction(tr("&Full Screen"));
     fullScreen->setCheckable(true);
     fullScreen->setShortcut(QKeySequence::FullScreen);
@@ -1274,11 +1275,8 @@ void MainWindow::createSongToolBar() {
     markCheckedButton_ = songOnly(markCheckedAction_).second;
 
     favouriteAction_ = new QAction(tr("&Favourite"), this);
-    // The toolbar shows the star and a label like its neighbours; ★ when it is one
-    // (updateLabelActions).
-    favouriteAction_->setIconText(QStringLiteral("☆ ") +
-                                  tr("Favourite", "toolbar button: the song is a favourite"));
     favouriteAction_->setCheckable(true);
+    showFavourite(false);
     favouriteAction_->setToolTip(tr("Favourite: add or remove the label \"fav\" "
                                     "(one undo step; save to keep it)"));
     // triggered, not toggled: syncing the check with the text must not write to the text.
@@ -1728,8 +1726,22 @@ void MainWindow::updateLabelActions() {
     labelsAction_->setEnabled(!paths.empty());
     const bool favourite = allFavourites(paths);
     favouriteAction_->setChecked(favourite);
-    favouriteAction_->setIconText((favourite ? QStringLiteral("★ ") : QStringLiteral("☆ ")) +
-                                  tr("Favourite", "toolbar button: the song is a favourite"));
+    showFavourite(favourite);
+}
+
+// The toolbar's Favourite: a filled or an empty star from the icon theme beside a label like its
+// neighbours'; without such icons (Windows) ★ or ☆ in the label.
+void MainWindow::showFavourite(bool favourite) {
+    const QString label = tr("Favourite", "toolbar button: the song is a favourite");
+    const QString name = favourite ? QStringLiteral("starred") : QStringLiteral("non-starred");
+    if (QIcon::hasThemeIcon(name)) {
+        favouriteAction_->setIcon(QIcon::fromTheme(name));
+        favouriteAction_->setIconText(label);
+    } else {
+        favouriteAction_->setIcon({});
+        favouriteAction_->setIconText((favourite ? QStringLiteral("★ ") : QStringLiteral("☆ ")) +
+                                      label);
+    }
 }
 
 QString MainWindow::writeSongTags(

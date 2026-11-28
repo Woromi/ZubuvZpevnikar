@@ -84,6 +84,8 @@ struct AppTestAccess {
     static QListWidget* homeBooks(HomePage& p) { return p.books_; }
     static QTreeWidget* homeWishes(HomePage& p) { return p.wishes_; }
     static QPushButton* homeWishOpen(HomePage& p) { return p.wishOpen_; }
+    static QPushButton* homeWishImport(HomePage& p) { return p.wishImport_; }
+    static QPushButton* homeWishAdd(HomePage& p) { return p.wishAdd_; }
     static QWidget* homeAddedCard(HomePage& p) { return p.addedCard_; }
     static QLabel* homeSummary(HomePage& p) { return p.summary_; }
     static QLabel* homeHeading(HomePage& p) { return p.heading_; }

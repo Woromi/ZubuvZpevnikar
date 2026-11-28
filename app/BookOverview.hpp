@@ -42,6 +42,9 @@ signals:
     void removeRequested(const std::vector<std::string>& inputNames);
     void refreshRequested();
 
+protected:
+    void changeEvent(QEvent* event) override; // a new theme: the colours again
+
 private:
     std::vector<std::string> selectedNames() const;
     void updateButtons();
@@ -53,4 +56,6 @@ private:
     bool removeEnabled_ = false;
     QString bookId_;
     std::vector<QString> collapsed_; // titles of the rows the user collapsed
+    bool ready_ = false;             // the last setChecks' (for a repaint in other colours)
+    std::vector<Check> checks_;
 };

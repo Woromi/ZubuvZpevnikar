@@ -31,7 +31,8 @@ struct HomeBook {
     int songs = 0;
     int wishes = 0;
     bool locked = false;
-    int toFix = -1; // zub::songbook::Readiness::toFix (-1: the book could not be read)
+    int toFix = -1;    // zub::songbook::Readiness::toFix (-1: the book could not be read)
+    int blocking = 0;  // of them blockers: missing songs, songs or files the build would ask about
 };
 
 struct HomeWish {

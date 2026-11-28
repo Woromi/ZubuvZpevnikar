@@ -11,6 +11,7 @@
 #include "WelcomePage.hpp"
 
 #include <QComboBox>
+#include <QDir>
 #include <QListWidget>
 #include <QProcess>
 #include <QLineEdit>
@@ -74,6 +75,11 @@ void click(QListWidget* list, QListWidgetItem* item) {
 TEST_CASE("Home: the app starts on Home with the songbook's cards", "[app][home]") {
     apptest::Fixture fixture;
     apptest::writeFile(fixture / "songbooks/home/home.tex", homeBook);
+    // A book with a song the library does not have: blocking, apart from what is to fix.
+    apptest::writeFile(fixture / "songbooks/gone/gone.tex",
+                       "\\documentclass{velkyzpevnik}\n\\title{Gone Book}\n\\begin{document}\n"
+                       "\\begin{songs}{obsah}\n    \\input{Gone/Missing}\n"
+                       "    \\input{WabiDanek/Montgomery}\n\\end{songs}\n\\end{document}\n");
     const auto montgomery = fixture / "songs/chords/WabiDanek/Montgomery.tex";
     apptest::writeFile(montgomery,
                        slurp(montgomery) + "% TODO: check the second verse\n");
@@ -81,9 +87,11 @@ TEST_CASE("Home: the app starts on Home with the songbook's cards", "[app][home]
     REQUIRE(A::pages(w.window)->currentWidget() == static_cast<QWidget*>(w.page));
     CHECK(!w.page->showsWelcome());
     CHECK(A::activityBar(w.window)->button(ActivityBar::View::Home)->isChecked());
-    // The library's name, its folder on hovering; no frames, an empty section is one grey line.
+    // The library's name; no frames, an empty section is one grey line.
     CHECK(A::homeHeading(*w.page)->text() == toQString(fixture.root().filename()));
-    CHECK(A::homeHeading(*w.page)->toolTip() == toQString(fixture.root()));
+    // Where it is, first in the summary line (two clones have the same name).
+    CHECK(A::homeSummary(*w.page)->text().startsWith(QDir::toNativeSeparators(
+        toQString(fixture.root()))));
     CHECK(A::homeSummary(*w.page)->text().contains("song"));
     CHECK(w.page->findChildren<QGroupBox*>().isEmpty());
 
@@ -102,6 +110,10 @@ TEST_CASE("Home: the app starts on Home with the songbook's cards", "[app][home]
     CHECK(book->text().contains("1 song"));
     CHECK(book->text().contains("3 wish")); // the tests run untranslated: "wish(es)"
     CHECK(itemContaining(A::homeBooks(*w.page), "Big Test Book") != nullptr);
+    QListWidgetItem* gone = itemContaining(A::homeBooks(*w.page), "Gone Book");
+    REQUIRE(gone != nullptr);
+    CHECK(gone->text().contains("1 blocking"));
+    CHECK(!book->text().contains("blocking"));
 
     // The wishes, by book: one is a library song (Open Song works), one only a title.
     QTreeWidget* wishes = A::homeWishes(*w.page);
@@ -123,7 +135,13 @@ TEST_CASE("Home: the app starts on Home with the songbook's cards", "[app][home]
     CHECK(otherFolder->text(0).contains("in the library"));
     REQUIRE(titleOnly != nullptr);
     CHECK(inLibrary->text(0).contains("in the library"));
+    // Nothing is chosen at first: only Add Wish… shows.
+    CHECK(wishes->currentItem() == nullptr);
+    CHECK(A::homeWishImport(*w.page)->isHidden());
+    CHECK(A::homeWishOpen(*w.page)->isHidden());
+    CHECK(!A::homeWishAdd(*w.page)->isHidden());
     wishes->setCurrentItem(titleOnly);
+    CHECK(!A::homeWishImport(*w.page)->isHidden());
     // Only the buttons that fit the wish show.
     CHECK(A::homeWishOpen(*w.page)->isHidden());
     wishes->setCurrentItem(inLibrary);
