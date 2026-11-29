@@ -17,10 +17,12 @@ class QTimer;
 // typing, Backspace/Delete, Enter, the arrows, Home/End (with Shift and Ctrl), copy, cut and paste
 // then act at every cursor, one undo step per key; Escape, a click or any other key leave only the
 // main cursor.
-// Virtual space: Up/Down (and adding cursors) keep the column; on a shorter line the cursor
-// stands past its end, and typed or pasted text there is preceded by the spaces up to it. Nothing
-// is written until then: moving on leaves the line as it was. Left and Backspace step back
-// through the virtual space; any other key leaves it (the cursor is at the line's end again).
+// Virtual space (several cursors only): adding cursors and Up/Down with several cursors keep the
+// column; on a shorter line a cursor stands past its end, and typed or pasted text there is
+// preceded by the spaces up to it. Nothing is written until then: moving on leaves the line as it
+// was. Left and Backspace step back through the virtual space; any other key leaves it (the
+// cursor is at the line's end again). The main cursor keeps its virtual space when Escape drops
+// the others. With one cursor, Up/Down are Qt's: to a shorter line's end.
 class CodeTextEdit : public QPlainTextEdit {
     Q_OBJECT
 
@@ -90,8 +92,9 @@ private:
     // cursors are gone then).
     bool multiCursorKey(QKeyEvent* event);
     void dropDuplicateCursors();
-    // Without extra cursors: plain Up/Down keep the column (virtual space), Left/Backspace step
-    // back in it, typed text is padded. True when the key was handled here.
+    // Without extra cursors, while the main cursor is in the virtual space (left there by several
+    // cursors): Left/Backspace step back in it, typed text is padded, any other key (Up/Down too)
+    // leaves it. True when the key was handled here.
     bool virtualSpaceKey(QKeyEvent* event);
     // `cursor` one line up (-1) or down (+1) at its column (`spaces` past the line's end
     // included); `spaces` becomes what is past the new line's end.
@@ -124,7 +127,6 @@ private:
     QList<QTextCursor> extraCursors_;
     QList<int> extraVirtual_; // per extra cursor: its virtual spaces past the line's end
     int mainVirtual_ = 0;     // the main cursor's
-    bool virtualMove_ = false; // the main cursor is moved here: its virtual spaces stay
     QList<QTextEdit::ExtraSelection> occurrenceMarks_;
     QList<QTextEdit::ExtraSelection> searchMarks_;
     QList<QTextEdit::ExtraSelection> playbackMarks_;

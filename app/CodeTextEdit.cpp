@@ -61,8 +61,8 @@ CodeTextEdit::CodeTextEdit(QWidget* parent)
             clearExtraCursors();
         else if (!extraCursors_.isEmpty())
             restartBlink();
-        // Moved by anything but Up/Down or an edit at every cursor: out of the virtual space.
-        if (!keepingCursors_ && !virtualMove_ && mainVirtual_ > 0)
+        // Moved by anything but the cursors' own moves and edits: out of the virtual space.
+        if (!keepingCursors_ && mainVirtual_ > 0)
             setMainVirtualSpaces(0);
     });
     blinkTimer_ = new QTimer(this);
@@ -707,20 +707,9 @@ bool CodeTextEdit::virtualSpaceKey(QKeyEvent* event) {
     }
     const auto modifiers = event->modifiers() & ~Qt::KeypadModifier;
     const int key = event->key();
-    if ((key == Qt::Key_Up || key == Qt::Key_Down) && modifiers == Qt::NoModifier &&
-        !textCursor().hasSelection()) {
-        QTextCursor cursor = textCursor();
-        int spaces = mainVirtual_;
-        moveKeepingColumn(cursor, spaces, key == Qt::Key_Up ? -1 : +1);
-        virtualMove_ = true;
-        setTextCursor(cursor);
-        virtualMove_ = false;
-        setMainVirtualSpaces(spaces);
-        if (spaces > 0)
-            restartBlink();
-        ensureCursorVisible();
-        return true;
-    }
+    // One cursor: Up/Down as in any editor (to a shorter line's end, the column remembered for
+    // the next longer line). Keeping the column past the end is for several cursors only
+    // (multiCursorKey), so they stay in a column (asked by the user 2026-11-29).
     if (mainVirtual_ == 0)
         return false;
     if (key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt ||
