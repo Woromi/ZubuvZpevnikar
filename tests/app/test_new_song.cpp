@@ -1,4 +1,5 @@
 // File > New Song: the dialog, the unsaved editor, the collection and what Save writes.
+#include <algorithm>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QPlainTextEdit>
@@ -7,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "AppTestAccess.hpp"
+#include "HomeData.hpp"
 #include "NewSongDialog.hpp"
 #include "SongTableModel.hpp"
 #include "Support.hpp"
@@ -60,10 +62,17 @@ TEST_CASE("New Song: a new artist gets a folder, the song is written on save", "
     // The cursor waits in the verse, on its indented line; nothing is written yet.
     CHECK(editor->textEdit()->textCursor().block().text() == "    ");
     CHECK(!std::filesystem::exists(path));
+    const auto remembered = [&] {
+        const auto songs = rememberedSongs(fixture.root());
+        return std::ranges::find(songs, path.lexically_relative(fixture.root())) != songs.end();
+    };
+    CHECK_FALSE(remembered()); // not on disk yet: nothing to continue
 
     QTest::keyClicks(editor->textEdit(), "Prvni radek");
     A::saveCurrent(w);
     REQUIRE(std::filesystem::exists(path));
+    // Saved: Home's Continue editing has it (also after a restart, from the settings).
+    CHECK(remembered());
     CHECK(apptest::has(slurp(path), "\\beginverse\n    Prvni radek\n\\endverse\n"));
     CHECK(apptest::waitUntil([&] { return A::model(w)->rowCount() == rowsBefore + 1; }));
     CHECK(A::closeSong(w));

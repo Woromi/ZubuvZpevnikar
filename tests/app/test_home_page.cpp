@@ -169,6 +169,19 @@ TEST_CASE("Home: a click opens a song, which then is under Continue editing", "[
     CHECK(opened->data(Qt::UserRole).toString() == toQString(montgomery));
 }
 
+TEST_CASE("Home: a song opened from the song list is under Continue editing", "[app][home]") {
+    apptest::Fixture fixture;
+    HomeWindow w(fixture);
+    A::showView(w.window, ActivityBar::View::Songs);
+    const QModelIndex first = A::proxy(w.window)->index(0, 0);
+    REQUIRE(first.isValid());
+    A::openSong(w.window, first);
+    REQUIRE(A::editor(w.window) != nullptr);
+    const auto opened = rememberedSongs(fixture.root());
+    REQUIRE_FALSE(opened.empty());
+    CHECK(fixture.root() / opened.front() == A::editor(w.window)->path());
+}
+
 TEST_CASE("Home: Show all sets the song list's filter, a book opens on the Songbooks page",
           "[app][home]") {
     apptest::Fixture fixture;

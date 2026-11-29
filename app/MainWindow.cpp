@@ -1041,6 +1041,10 @@ void MainWindow::showSong(SongEditor* editor, const QString& title, const QStrin
     if (editor_ && editor_ != editor)
         editor_->hideSuggestion();
     editor_ = editor;
+    // Home's Continue editing: every song opened, however (the list, Home, Go to Song, the Git
+    // page); a new song once its first save puts it on disk (onFirstSave).
+    if (std::error_code error; std::filesystem::exists(editor->path(), error))
+        rememberSong(songbookRoot_, editor->path());
     scores_->setSong(editor);
     songActions_->setSong(editor);
     editor->setWindowTitle(title.isEmpty() ? editor->windowTitle() : title);
@@ -1056,8 +1060,11 @@ void MainWindow::showSong(SongEditor* editor, const QString& title, const QStrin
         updateSongActions();
     });
     connect(editor, &SongEditor::firstSaved, this, [this, path = editor->path()] {
-        // The wish at once (also while the window closes), the question afterwards.
+        // The wish and Continue editing at once (also while the window closes), the question
+        // afterwards.
         fulfilPendingWish(path);
+        if (!songbookRoot_.empty())
+            rememberSong(songbookRoot_, path);
         QMetaObject::invokeMethod(
             this, [this, path, root = songbookRoot_] { onFirstSave(path, root); },
             Qt::QueuedConnection);
@@ -2664,8 +2671,7 @@ bool MainWindow::openExistingSong(const std::filesystem::path& path) {
         delete editor;
         return false;
     }
-    showSong(editor, {}, toQString(inputNameOf(editor)));
-    rememberSong(songbookRoot_, path); // for Home's Continue editing
+    showSong(editor, {}, toQString(inputNameOf(editor))); // remembers it for Continue editing
     return true;
 }
 
