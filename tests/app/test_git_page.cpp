@@ -16,6 +16,7 @@
 #include <QTranslator>
 #include <QSettings>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -352,6 +353,66 @@ TEST_CASE("Git page: a library with hooks runs no git until trusted", "[.tools][
     page.refresh();
     CHECK(panel->isVisible());
     QSettings{}.remove(QStringLiteral("git/trustedLibraries"));
+}
+
+TEST_CASE("Git page: a submodule's moved pin is listed, explained and committed",
+          "[.tools][app][git]") {
+    requireGit();
+    Library library;
+    git(library.root, {"config", "user.name", "Zpěvák"});
+    git(library.root, {"config", "user.email", "z@example.org"});
+    // A package repository, added as the library's submodule like zubuvzpevnik/ (the fixture has
+    // a folder of that name already).
+    const auto package = library.root.parent_path() / "package";
+    std::filesystem::create_directories(package);
+    git(package, {"init", "-q"});
+    apptest::writeFile(package / "a.sty", "one\n");
+    git(package, {"add", "-A"});
+    git(package, {"commit", "-q", "-m", "one"});
+    git(library.root, {"-c", "protocol.file.allow=always", "submodule", "add", "-q",
+                       toQString(package), "pkg"});
+    git(library.root, {"commit", "-q", "-m", "package"});
+    // A new package commit, checked out in the submodule: the pin to bump.
+    apptest::writeFile(package / "a.sty", "two\n");
+    git(package, {"commit", "-q", "-am", "Strumming switches"});
+    const auto sub = library.root / "pkg";
+    git(sub, {"-c", "protocol.file.allow=always", "pull", "-q"});
+    const QString newCommit = git(sub, {"rev-parse", "HEAD"});
+    // Edits inside a submodule are never listed.
+    apptest::writeFile(sub / "scratch.txt", "x\n");
+
+    MainWindow window;
+    window.show();
+    REQUIRE(A::openSongbook(window, library.root));
+    A::showView(window, View::Git);
+    GitPage& page = *A::gitPage(window);
+    REQUIRE(apptest::waitUntil([&] { return idle(page) && A::gitStatus(page).changes.size() == 1; },
+                               20000));
+    QTreeWidgetItem* moved = findChange(A::gitChanges(page), QStringLiteral("pkg"));
+    REQUIRE(moved);
+    CHECK(moved->parent()->text(0) == QStringLiteral("Submodules"));
+    CHECK(moved->checkState(0) == Qt::Unchecked); // never committed by accident
+    A::gitChanges(page)->setCurrentItem(moved);
+    auto* diff = page.findChild<QPlainTextEdit*>(QStringLiteral("gitDiff"));
+    REQUIRE(apptest::waitUntil([&] { return diff->toPlainText().contains("Strumming switches"); }));
+    CHECK(diff->toPlainText().contains(QStringLiteral("forward by 1 commit")));
+
+    moved->setCheckState(0, Qt::Checked);
+    CHECK(A::gitMessage(page)->text() == QStringLiteral("pkg submodule"));
+    A::gitCommitOnly(page)->trigger();
+    REQUIRE(apptest::waitUntil([&] { return idle(page) && A::gitStatus(page).changes.empty(); },
+                               30000));
+    CHECK(git(library.root, {"rev-parse", "HEAD:pkg"}) == newCommit);
+
+    // Checked out at an older commit (as after a pull that brought a new pin): a warning.
+    git(sub, {"checkout", "-q", "HEAD~1"});
+    page.refresh();
+    REQUIRE(apptest::waitUntil([&] { return idle(page) && A::gitStatus(page).changes.size() == 1; },
+                               20000));
+    moved = findChange(A::gitChanges(page), QStringLiteral("pkg"));
+    REQUIRE(moved);
+    A::gitChanges(page)->setCurrentItem(moved);
+    REQUIRE(apptest::waitUntil([&] { return diff->toPlainText().contains("pin back"); }));
 }
 
 TEST_CASE("Git page: unsaved edits block Publish", "[.tools][app][git]") {

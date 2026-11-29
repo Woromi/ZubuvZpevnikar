@@ -58,6 +58,20 @@
             <numerusform>%n commits to pull</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Committing it moves the pin forward by %n commit(s):</source>
+        <translation>
+            <numerusform>Committing it moves the pin forward by %n commit:</numerusform>
+            <numerusform>Committing it moves the pin forward by %n commits:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The checkout lacks %n commit(s) of the pinned one: committing it would move the pin back (after a pull, update the submodule instead: git submodule update).</source>
+        <translation>
+            <numerusform>The checkout lacks %n commit of the pinned one: committing it would move the pin back (after a pull, update the submodule instead: git submodule update).</numerusform>
+            <numerusform>The checkout lacks %n commits of the pinned one: committing it would move the pin back (after a pull, update the submodule instead: git submodule update).</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>HomePage</name>

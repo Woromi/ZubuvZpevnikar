@@ -21,8 +21,9 @@ namespace zub::git {
 
 // ---- Commands ----
 
-// `git status` in porcelain v2 with -z and the branch header (input of parseStatus). Submodules
-// are ignored; --no-optional-locks: the status never writes the index.
+// `git status` in porcelain v2 with -z and the branch header (input of parseStatus). A submodule
+// shows only when its checked-out commit is not the pinned one (a pin to bump or to keep), never
+// for edits inside it; --no-optional-locks: the status never writes the index.
 converter::Command statusCommand(const std::filesystem::path& root);
 // `git add -A -- <paths>`: stages additions, changes and removals of exactly these paths.
 converter::Command addCommand(const std::filesystem::path& root,
@@ -44,6 +45,12 @@ converter::Command showCommand(const std::filesystem::path& root, const std::str
 // revision starting with '-' is taken as HEAD). Fails when the file is not in that commit.
 converter::Command showAtCommand(const std::filesystem::path& root, const std::string& revision,
                                  const std::string& path);
+// In the submodule at root/<path>: `git rev-parse HEAD`, its checked-out commit.
+converter::Command submoduleHeadCommand(const std::filesystem::path& root, const std::string& path);
+// In the submodule at root/<path>: `git log --format=%h %s from..to`, the commits of `to` that
+// `from` lacks (newest first). Both must be commit hashes (else the range is empty).
+converter::Command submoduleLogCommand(const std::filesystem::path& root, const std::string& path,
+                                       const std::string& from, const std::string& to);
 // The newest `count` commits, output for parseLog.
 converter::Command logCommand(const std::filesystem::path& root, int count);
 // `git init --quiet`.
@@ -64,6 +71,8 @@ struct Change {
     std::string path;    // the new path for a rename
     std::string oldPath; // only for a rename
     Kind kind = Kind::Modified;
+    bool submodule = false; // the checkout of a submodule moved from its pinned commit
+    std::string pinned;     // a submodule's pinned commit (full hash)
 };
 
 struct Status {
@@ -83,7 +92,7 @@ Status parseStatus(std::string_view porcelainV2Z);
 
 // ---- What a changed file is, for the list the user ticks ----
 
-enum class Group { Songs, Songbooks, Other };
+enum class Group { Songs, Songbooks, Other, Submodules };
 
 struct Item {
     Group group = Group::Other;
@@ -101,7 +110,8 @@ Item classify(std::string_view path);
 
 // A commit message for the selected changes: just names, comma separated. The songs' titles
 // (a score by its name; more than 5 songs: "7 songs"), then the books' names, then "wishlist"
-// for wishes.txt, then "other files" only when nothing else is selected. Empty input gives "".
+// for wishes.txt, then a moved submodule as "<path> submodule", then "other files" only when
+// nothing else is selected. Empty input gives "".
 // `songTitle` (optional) gives a song's title from its path ("Our Last Summer" rather than the
 // file name "OurLastSummer"); "" falls back to the file name (a deleted song).
 std::string suggestMessage(const std::vector<Change>& selected,
@@ -149,7 +159,9 @@ bool operationInProgress(const std::filesystem::path& root);
 // when this is empty or the user trusted the library with exactly these. Each entry names the
 // thing: "hook pre-commit", "core.fsmonitor", "filter.lfs.smudge", ".git is a link to another
 // folder" (a `.git` file: the repository lives elsewhere and is not looked at), "config
-// unreadable". The user's own global and system config are not looked at (they are the user's).
+// unreadable"; the config of a submodule's repository (.git/modules/<name>, git reads it when it
+// looks into the submodule) as "submodule <name>: core.fsmonitor" (not its core.worktree, which
+// git writes there itself). The user's own global and system config are not looked at (they are the user's).
 std::vector<std::string> repositoryRisks(const std::filesystem::path& root);
 // The keys of a git config text that run programs: core.fsmonitor (unless a boolean: git's own
 // daemon), core.hooksPath, core.sshCommand, core.askPass, core.gitProxy, core.worktree,

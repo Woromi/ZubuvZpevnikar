@@ -69,6 +69,7 @@ private:
     void onStatusRead(const GitRunner::Result& result);
     void onLogRead(const GitRunner::Result& result);
     void onDiffRead(const GitRunner::Result& result);
+    void onSubmoduleRead(const GitRunner::Result& result); // a moved pin: its commits
     void onAction(const GitRunner::Result& result);
 
     void fillChanges();
@@ -110,6 +111,8 @@ private:
     bool askingIdentity_ = false;
     std::filesystem::path publishRoot_; // the library the action in progress started in
     QString lastResult_;                // "Pushed", ...: shown until the next action
+    zub::git::Change submoduleChange_;  // the moved pin shown in the diff pane
+    std::string submoduleHead_;         // its checked-out commit
     std::vector<zub::git::Change> toCommit_;
     QString commitMessage_;
 

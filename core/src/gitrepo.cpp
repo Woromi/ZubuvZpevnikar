@@ -15,6 +15,10 @@ std::string utf8(const std::filesystem::path& p) {
     return {u8.begin(), u8.end()};
 }
 
+std::filesystem::path pathFromUtf8(std::string_view text) {
+    return std::filesystem::path{std::u8string(text.begin(), text.end())};
+}
+
 converter::Command gitCommand(const std::filesystem::path& root, std::vector<std::string> rest) {
     converter::Command command{"git",
                                {"-C", utf8(root), "-c", "core.quotePath=false", "-c",
@@ -89,7 +93,7 @@ Change::Kind kindOf(std::string_view xy) {
 
 converter::Command statusCommand(const std::filesystem::path& root) {
     return gitCommand(root, {"--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch",
-                             "--untracked-files=all", "--ignore-submodules=all"});
+                             "--untracked-files=all", "--ignore-submodules=dirty"});
 }
 
 converter::Command addCommand(const std::filesystem::path& root,
@@ -135,6 +139,28 @@ converter::Command showAtCommand(const std::filesystem::path& root, const std::s
     return gitCommand(root, {"show", safe + ":" + path});
 }
 
+namespace {
+bool isHash(std::string_view text) {
+    return text.size() >= 7 && text.size() <= 64 &&
+           std::ranges::all_of(text, [](char c) {
+               return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+           });
+}
+} // namespace
+
+converter::Command submoduleHeadCommand(const std::filesystem::path& root,
+                                        const std::string& path) {
+    return gitCommand(root / pathFromUtf8(path), {"rev-parse", "HEAD"});
+}
+
+converter::Command submoduleLogCommand(const std::filesystem::path& root, const std::string& path,
+                                       const std::string& from, const std::string& to) {
+    // Not hashes: an empty range (HEAD..HEAD), never an option or a revision expression.
+    const std::string range = isHash(from) && isHash(to) ? from + ".." + to : "HEAD..HEAD";
+    return gitCommand(root / pathFromUtf8(path),
+                      {"log", "--no-decorate", "--format=%h %s", range, "--"});
+}
+
 converter::Command logCommand(const std::filesystem::path& root, int count) {
     return gitCommand(root, {"log", "-n", std::to_string(count), "--no-renames", "--name-only",
                              "--format=%x1e%h%x1f%an%x1f%at%x1f%s"});
@@ -161,6 +187,16 @@ bool Status::hasConflicts() const {
     return std::ranges::any_of(changes,
                                [](const Change& c) { return c.kind == Change::Kind::Conflict; });
 }
+
+namespace {
+Change makeChange(std::string path, Change::Kind kind, std::string oldPath = {}) {
+    Change change;
+    change.path = std::move(path);
+    change.oldPath = std::move(oldPath);
+    change.kind = kind;
+    return change;
+}
+} // namespace
 
 Status parseStatus(std::string_view text) {
     Status status;
@@ -194,8 +230,16 @@ Status parseStatus(std::string_view text) {
         switch (record[0]) {
         case '1': {
             const auto path = afterSpaces(record, 8);
-            if (path && !path->empty())
-                status.changes.push_back({std::string(*path), {}, kindOf(record.substr(2, 2))});
+            if (path && !path->empty()) {
+                Change change = makeChange(std::string(*path), kindOf(record.substr(2, 2)));
+                // "1 XY S<c><m><u> mH mI mW hH hI path": a submodule; hH is the pinned commit.
+                const auto fields = split(record, ' ');
+                if (fields.size() > 7 && fields[2].starts_with('S')) {
+                    change.submodule = true;
+                    change.pinned = std::string(fields[6]);
+                }
+                status.changes.push_back(std::move(change));
+            }
             break;
         }
         case '2': {
@@ -204,18 +248,19 @@ Status parseStatus(std::string_view text) {
                 break;
             const auto oldPath = records[++i];
             if (path && !path->empty() && !oldPath.empty())
-                status.changes.push_back(
-                    {std::string(*path), std::string(oldPath), Change::Kind::Renamed});
+                status.changes.push_back(makeChange(std::string(*path), Change::Kind::Renamed,
+                                                    std::string(oldPath)));
             break;
         }
         case 'u': {
             const auto path = afterSpaces(record, 10);
             if (path && !path->empty())
-                status.changes.push_back({std::string(*path), {}, Change::Kind::Conflict});
+                status.changes.push_back(makeChange(std::string(*path), Change::Kind::Conflict));
             break;
         }
         case '?':
-            status.changes.push_back({std::string(record.substr(2)), {}, Change::Kind::Untracked});
+            status.changes.push_back(
+                makeChange(std::string(record.substr(2)), Change::Kind::Untracked));
             break;
         default: // "!" ignored, anything else unknown
             break;
@@ -260,7 +305,12 @@ std::string suggestMessage(const std::vector<Change>& selected,
         if (std::ranges::find(to, name) == to.end())
             to.push_back(name);
     };
+    std::vector<std::string> submodules;
     for (const Change& change : selected) {
+        if (change.submodule) {
+            push(submodules, change.path + " submodule");
+            continue;
+        }
         const Item item = classify(change.path);
         if (item.isWishList)
             wishes = true;
@@ -283,6 +333,7 @@ std::string suggestMessage(const std::vector<Change>& selected,
     parts.insert(parts.end(), books.begin(), books.end());
     if (wishes)
         parts.emplace_back("wishlist");
+    parts.insert(parts.end(), submodules.begin(), submodules.end());
     if (other && parts.empty())
         parts.emplace_back("other files");
     std::string result;
@@ -540,6 +591,31 @@ std::vector<std::string> repositoryRisks(const std::filesystem::path& root) {
     } else if (std::filesystem::exists(git / "config", ec)) {
         risks.emplace_back("config unreadable");
     }
+    // The submodules' repositories (nested ones too): git reads their config when it looks
+    // into them (the moved pin's commits).
+    std::vector<std::string> modules;
+    const auto modulesDir = git / "modules";
+    for (std::filesystem::recursive_directory_iterator it(modulesDir, ec), end; !ec && it != end;
+         it.increment(ec)) {
+        if (it->path().filename() != "config" || it.depth() == 0)
+            continue;
+        std::error_code typeError;
+        if (!it->is_regular_file(typeError))
+            continue;
+        std::ifstream file(it->path(), std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(file)),
+                               std::istreambuf_iterator<char>());
+        const auto name = it->path().parent_path().lexically_relative(modulesDir).generic_u8string();
+        for (const auto& risk : configRisks(text)) {
+            // git writes core.worktree into every submodule's config itself; the app only reads
+            // there (rev-parse, log), where the work tree's place does not matter.
+            if (risk != "core.worktree")
+                modules.push_back("submodule " + std::string(name.begin(), name.end()) + ": " +
+                                  risk);
+        }
+    }
+    std::ranges::sort(modules);
+    risks.insert(risks.end(), modules.begin(), modules.end());
     std::vector<std::string> hooks;
     for (std::filesystem::directory_iterator it(git / "hooks", ec), end; !ec && it != end;
          it.increment(ec)) {

@@ -68,6 +68,8 @@ QString groupText(zub::git::Group group) {
         return GitPage::tr("Songbooks");
     case zub::git::Group::Other:
         return GitPage::tr("Other", "files that are no songs or songbooks");
+    case zub::git::Group::Submodules:
+        return GitPage::tr("Submodules", "git submodules whose checked-out commit moved");
     }
     return {};
 }
@@ -511,8 +513,8 @@ void GitPage::fillChanges() {
     const QSignalBlocker blocker(changes_);
     changes_->clear();
     std::map<zub::git::Group, QTreeWidgetItem*> groups;
-    for (const auto group :
-         {zub::git::Group::Songs, zub::git::Group::Songbooks, zub::git::Group::Other}) {
+    for (const auto group : {zub::git::Group::Songs, zub::git::Group::Songbooks,
+                             zub::git::Group::Submodules, zub::git::Group::Other}) {
         auto* item = new QTreeWidgetItem(changes_);
         item->setText(0, groupText(group));
         QFont bold = item->font(0);
@@ -526,10 +528,20 @@ void GitPage::fillChanges() {
     QTreeWidgetItem* select = nullptr;
     for (std::size_t i = 0; i < status_.changes.size(); ++i) {
         const auto& change = status_.changes[i];
-        const auto info = zub::git::classify(change.path);
+        auto info = zub::git::classify(change.path);
+        if (change.submodule) {
+            // A moved pin (the package's, ...): never checked by default, a pull that brings a
+            // new pin leaves the old checkout behind, and committing that would move it back.
+            info.group = zub::git::Group::Submodules;
+            info.name = change.path;
+            info.checkedByDefault = false;
+            info.isWishList = false;
+        }
         auto* item = new QTreeWidgetItem(groups[info.group]);
         item->setText(0, info.isWishList ? tr("Wish list") : displayName(change.path, info));
-        item->setText(1, kindText(change.kind));
+        item->setText(1, change.submodule ? tr("other commit", "a submodule checked out at a "
+                                                               "commit other than its pinned one")
+                                          : kindText(change.kind));
         item->setToolTip(0, toQString(change.oldPath.empty()
                                           ? change.path
                                           : change.oldPath + " → " + change.path));
@@ -707,6 +719,15 @@ void GitPage::showDiff() {
     if (index < 0 || static_cast<std::size_t>(index) >= status_.changes.size())
         return;
     const auto& change = status_.changes[static_cast<std::size_t>(index)];
+    if (change.submodule) {
+        // The commits between the pin and the checkout instead of a text diff: first the
+        // checkout's commit, then the two ranges (onSubmoduleRead).
+        submoduleChange_ = change;
+        diff_->clear();
+        diffRunner_->run(QStringLiteral("submoduleHead"),
+                         {zub::git::submoduleHeadCommand(root_, change.path)});
+        return;
+    }
     using Kind = zub::git::Change::Kind;
     if (change.kind == Kind::Added || change.kind == Kind::Untracked || status_.initial) {
         diffRunner_->cancel();
@@ -730,7 +751,55 @@ void GitPage::showDiff() {
                                                        : change.path)});
 }
 
+void GitPage::onSubmoduleRead(const GitRunner::Result& result) {
+    const auto& change = submoduleChange_;
+    const QString pinned = toQString(change.pinned.substr(0, 7));
+    if (result.operation == QStringLiteral("submoduleHead")) {
+        const QString head = utf8(result.out.empty() ? QByteArray() : result.out[0]);
+        if (!result.ok || head.isEmpty()) {
+            diff_->setPlainText(tr("The submodule %1 is not checked out.")
+                                    .arg(toQString(change.path)));
+            return;
+        }
+        submoduleHead_ = toStdString(head);
+        diffRunner_->run(QStringLiteral("submoduleLog"),
+                         {zub::git::submoduleLogCommand(root_, change.path, change.pinned,
+                                                        submoduleHead_),
+                          zub::git::submoduleLogCommand(root_, change.path, submoduleHead_,
+                                                        change.pinned)},
+                         true);
+        return;
+    }
+    const QString ahead = result.out.size() > 0 ? utf8(result.out[0]) : QString();
+    const QString behind = result.out.size() > 1 ? utf8(result.out[1]) : QString();
+    const int forward = ahead.isEmpty() ? 0 : static_cast<int>(ahead.count(QLatin1Char('\n'))) + 1;
+    const int back = behind.isEmpty() ? 0 : static_cast<int>(behind.count(QLatin1Char('\n'))) + 1;
+    QString text = tr("%1: pinned at %2, checked out at %3.")
+                       .arg(toQString(change.path), pinned,
+                            toQString(submoduleHead_.substr(0, 7)));
+    if (forward > 0)
+        text += QStringLiteral("\n\n") +
+                tr("Committing it moves the pin forward by %n commit(s):", nullptr, forward) +
+                QStringLiteral("\n") + ahead;
+    if (back > 0)
+        text += QStringLiteral("\n\n") +
+                tr("The checkout lacks %n commit(s) of the pinned one: committing it would move "
+                   "the pin back (after a pull, update the submodule instead: git submodule "
+                   "update).",
+                   nullptr, back) +
+                QStringLiteral("\n") + behind;
+    if (forward == 0 && back == 0 && !result.ok)
+        text += QStringLiteral("\n\n") +
+                tr("Its commits could not be listed (the pinned commit is not in the "
+                   "submodule's history here).");
+    diff_->setPlainText(text);
+}
+
 void GitPage::onDiffRead(const GitRunner::Result& result) {
+    if (result.operation.startsWith(QStringLiteral("submodule"))) {
+        onSubmoduleRead(result);
+        return;
+    }
     const QTreeWidgetItem* item = changes_->currentItem();
     if (!item || item->data(0, pathRole).toString().isEmpty())
         return;

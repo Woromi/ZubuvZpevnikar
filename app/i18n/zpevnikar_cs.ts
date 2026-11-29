@@ -376,6 +376,11 @@ Použijte vestavěný.</translation>
         <translation>Ostatní</translation>
     </message>
     <message>
+        <source>Submodules</source>
+        <comment>git submodules whose checked-out commit moved</comment>
+        <translation>Submoduly</translation>
+    </message>
+    <message>
         <source>Pu&amp;ll</source>
         <translation>Pu&amp;ll</translation>
     </message>
@@ -472,6 +477,11 @@ git by je spustil při commitu, pullu, nebo i jen při čtení stavu knihovny. D
         <translation>nepushnuto</translation>
     </message>
     <message>
+        <source>other commit</source>
+        <comment>a submodule checked out at a commit other than its pinned one</comment>
+        <translation>jiný commit</translation>
+    </message>
+    <message>
         <source>&amp;Push</source>
         <translation>&amp;Push</translation>
     </message>
@@ -522,6 +532,34 @@ git by je spustil při commitu, pullu, nebo i jen při čtení stavu knihovny. D
     <message>
         <source>Not fetched yet</source>
         <translation>Zatím bez fetche</translation>
+    </message>
+    <message>
+        <source>The submodule %1 is not checked out.</source>
+        <translation>Submodul %1 není stažený (checkout).</translation>
+    </message>
+    <message>
+        <source>%1: pinned at %2, checked out at %3.</source>
+        <translation>%1: připnutý na %2, stažený na %3.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Committing it moves the pin forward by %n commit(s):</source>
+        <translation>
+            <numerusform>Commit posune připnutí dopředu o %n commit:</numerusform>
+            <numerusform>Commit posune připnutí dopředu o %n commity:</numerusform>
+            <numerusform>Commit posune připnutí dopředu o %n commitů:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The checkout lacks %n commit(s) of the pinned one: committing it would move the pin back (after a pull, update the submodule instead: git submodule update).</source>
+        <translation>
+            <numerusform>Staženému stavu chybí %n commit připnutého: commit by připnutí vrátil zpět (po pullu raději aktualizujte submodul: git submodule update).</numerusform>
+            <numerusform>Staženému stavu chybějí %n commity připnutého: commit by připnutí vrátil zpět (po pullu raději aktualizujte submodul: git submodule update).</numerusform>
+            <numerusform>Staženému stavu chybí %n commitů připnutého: commit by připnutí vrátil zpět (po pullu raději aktualizujte submodul: git submodule update).</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its commits could not be listed (the pinned commit is not in the submodule&apos;s history here).</source>
+        <translation>Jeho commity se nepodařilo vypsat (připnutý commit tu v historii submodulu není).</translation>
     </message>
     <message>
         <source>The push failed.</source>

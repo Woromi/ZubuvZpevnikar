@@ -20,7 +20,10 @@ std::string data(const char* name) {
 }
 
 g::Change change(std::string path, Kind kind) {
-    return {std::move(path), {}, kind};
+    g::Change c;
+    c.path = std::move(path);
+    c.kind = kind;
+    return c;
 }
 } // namespace
 
@@ -257,7 +260,7 @@ TEST_CASE("git commands", "[git]") {
     using V = std::vector<std::string>;
     CHECK(rest(g::statusCommand(root)) ==
           V{"--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch",
-            "--untracked-files=all", "--ignore-submodules=all"});
+            "--untracked-files=all", "--ignore-submodules=dirty"});
     CHECK(rest(g::addCommand(root, {"a b.tex", "-x"})) == V{"add", "-A", "--", "a b.tex", "-x"});
     CHECK(rest(g::commitCommand(root, "Add X", {"songs/a.tex"})) ==
           V{"commit", "-m", "Add X", "--", "songs/a.tex"});
@@ -356,9 +359,52 @@ TEST_CASE("git repositoryRisks", "[git]") {
     std::ofstream(root / ".git" / "hooks" / "pre-commit", std::ios::binary) << "#!/bin/sh\n";
     std::ofstream(root / ".git" / "config", std::ios::binary) << "[core]\n\tfsmonitor = x\n";
     CHECK(g::repositoryRisks(root) == V{"core.fsmonitor", "hook post-merge", "hook pre-commit"});
+    // A submodule's own repository: its config is read when git looks into it. git's own
+    // core.worktree there is no risk (every submodule has it).
+    std::filesystem::create_directories(root / ".git" / "modules" / "zubuvzpevnik");
+    std::ofstream(root / ".git" / "modules" / "zubuvzpevnik" / "config", std::ios::binary)
+        << "[core]\n\tbare = false\n\tworktree = ../../../zubuvzpevnik\n";
+    CHECK(g::repositoryRisks(root) == V{"core.fsmonitor", "hook post-merge", "hook pre-commit"});
+    std::ofstream(root / ".git" / "modules" / "zubuvzpevnik" / "config", std::ios::binary)
+        << "[core]\n\tworktree = ../../../zubuvzpevnik\n\tfsmonitor = ./x\n";
+    CHECK(g::repositoryRisks(root) == V{"core.fsmonitor", "submodule zubuvzpevnik: core.fsmonitor",
+                                        "hook post-merge", "hook pre-commit"});
     std::filesystem::remove_all(root / ".git");
     std::ofstream(root / ".git", std::ios::binary) << "gitdir: /elsewhere\n";
     CHECK(g::repositoryRisks(root) == V{".git is a link to another folder"});
     std::filesystem::remove_all(root);
     CHECK(g::repositoryRisks(root).empty());
+}
+
+TEST_CASE("git submodules: a moved pin shows, edits inside do not", "[git]") {
+    const auto moved = g::parseStatus(data("status-submodule.bin"));
+    REQUIRE(moved.changes.size() == 1);
+    CHECK(moved.changes[0].path == "zubuvzpevnik");
+    CHECK(moved.changes[0].submodule);
+    CHECK(moved.changes[0].pinned == "352d33d575b613822222effe4039072261085284");
+    CHECK(moved.changes[0].kind == Kind::Modified);
+    CHECK(g::parseStatus(data("status-submodule-dirty.bin")).changes.empty());
+
+    CHECK(g::suggestMessage(moved.changes) == "zubuvzpevnik submodule");
+    auto both = moved.changes;
+    both.push_back(change("songs/chords/A/Song.tex", Kind::Added));
+    CHECK(g::suggestMessage(both) == "Song, zubuvzpevnik submodule");
+    // Plain files never count as submodules.
+    for (const auto& c : g::parseStatus(data("status-untracked.bin")).changes)
+        CHECK_FALSE(c.submodule);
+}
+
+TEST_CASE("git submodule commands", "[git]") {
+    const std::filesystem::path root = "/lib";
+    const auto head = g::submoduleHeadCommand(root, "zubuvzpevnik");
+    REQUIRE(head.arguments.size() > 2);
+    CHECK(head.arguments[1].ends_with("zubuvzpevnik"));
+    CHECK(head.arguments.back() == "HEAD");
+    const auto log = g::submoduleLogCommand(root, "zubuvzpevnik", "352d33d", "abcdef0123");
+    CHECK(std::ranges::find(log.arguments, "352d33d..abcdef0123") != log.arguments.end());
+    // Not hashes: never an option or a revision expression, an empty range instead.
+    for (const auto* bad : {"--output=x", "HEAD~1", "main", "352d33d;x", ""}) {
+        const auto refused = g::submoduleLogCommand(root, "zubuvzpevnik", bad, "abcdef0123");
+        CHECK(std::ranges::find(refused.arguments, "HEAD..HEAD") != refused.arguments.end());
+    }
 }
