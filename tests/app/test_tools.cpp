@@ -128,6 +128,33 @@ TEST_CASE("Preview: a song builds with the bundled package, also a whistle song 
                              120000));
 }
 
+TEST_CASE("Preview: a song with strumming patterns builds without a question",
+          "[.tools][app][preview]") {
+    REQUIRE_TOOL("lualatex");
+    apptest::Fixture fixture;
+    const auto song = fixture / "songs/chords/Test/Strum.tex";
+    std::filesystem::create_directories(song.parent_path());
+    // The package's \strum (49edacc): a str block in the header and a note in the body.
+    apptest::writeFile(song, "\\beginsong{Strum}[\n    by={Test},\n    met={4/4},\n"
+                             "    str={\n        \\strum{Verse}{D-DU-UDU},\n"
+                             "        \\strum[16]{}{D-DUD-DU-UD--UDU}\n    },\n]\n"
+                             "\\beginverse\n    \\[G]One \\[C]line\n"
+                             "    \\strum{Bridge}{D-D-}\n\\endverse\n\\endsong\n");
+    MainWindow w;
+    w.resize(1200, 800);
+    w.show();
+    REQUIRE(A::openSongbook(w, fixture.root()));
+    if (A::packageDir(w).empty())
+        SKIP("the bundled package is not checked out");
+    // An approval question would mean \strum is unknown to the safety check: answered No.
+    auto question = apptest::answerMessageBox(QMessageBox::No);
+    REQUIRE(A::openExistingSong(w, song));
+    CHECK(apptest::waitUntil([&] { return A::status(*A::preview(w))->text().contains("page"); },
+                             120000));
+    INFO(A::status(*A::preview(w))->text().toStdString());
+    CHECK_FALSE(question.fired());
+}
+
 TEST_CASE("Converter: Measure offers pap, is cancelled by typing and by Tidy",
           "[.tools][app][converter]") {
     REQUIRE_TOOL("lualatex");

@@ -75,6 +75,10 @@ TEST_CASE("harmless text is not reported", "[safety]") {
     CHECK(scan("a \\\\ b \\, c \\& d \\ e").empty());
     CHECK(scan("\\^{e} \\^e \\^ ^ ^^").empty());  // the accent, not the escape
     CHECK(scan("a\r\nb % c\r\n% d\r\n").empty()); // CRLF files
+    // Strumming (package 49edacc): in the body and in the str key; the label is song text.
+    CHECK(scan("str={\n    \\strum[16]{}{D-DUD-DU-UD--UDU},\n}").empty());
+    CHECK(scan("\\strum{Sloka a refrén}{D-DU-UDU}").empty());
+    CHECK(scan("\\strum{\\directlua{x}}{D}") == Constructs{"\\directlua"});
 }
 
 namespace {

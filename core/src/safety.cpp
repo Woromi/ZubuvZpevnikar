@@ -286,6 +286,7 @@ constexpr std::array kKnown = std::to_array<std::string_view>({
     "songtitle",
     "stitlefont",
     "strophe",
+    "strum", // a strumming pattern; its note value and strokes reach Lua detokenized and escaped
     "t",
     "texorpdfstring",
     "textnote",
