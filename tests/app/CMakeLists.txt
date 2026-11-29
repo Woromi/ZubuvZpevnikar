@@ -16,6 +16,7 @@ add_executable(zub_app_tests
     test_collections.cpp
     test_song_dates.cpp
     test_git_page.cpp
+    test_song_files.cpp
     test_new_song.cpp
     test_main_window.cpp
     test_song_editor.cpp

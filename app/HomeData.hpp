@@ -88,6 +88,8 @@ HomeData buildHomeData(const SongTableModel& model, const std::filesystem::path&
 // songbook), newest first, at most HomeData::kListed.
 std::vector<std::filesystem::path> rememberedSongs(const std::filesystem::path& root);
 void rememberSong(const std::filesystem::path& root, const std::filesystem::path& song);
+// Off the list (a song deleted or moved).
+void forgetSong(const std::filesystem::path& root, const std::filesystem::path& song);
 
 // The words of a name part: "NecoOLasce" -> "Neco O Lasce", "JohnLennon" -> "John Lennon",
 // "21Guns" -> "21 Guns", "Song2" -> "Song 2", '_' and '-' become spaces.

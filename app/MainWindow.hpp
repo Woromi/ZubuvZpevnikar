@@ -56,6 +56,7 @@ class SongbookSorter;
 class SongbooksPage;
 class BookAdder;
 class HomePage;
+class PathLabel;
 class GitPage;
 class QUrl;
 class SongFilterProxy;
@@ -127,7 +128,19 @@ private:
     // Loads `path` into a new editor, warning on failure (nullptr). An empty `title` is taken
     // from the song header, else the file name.
     SongEditor* openEditor(const std::filesystem::path& path, const QString& title);
-    void showSong(SongEditor* editor, const QString& title, const QString& toolTip);
+    // `suffix`: after the path while the song is not on disk (" (new, not saved)").
+    void showSong(SongEditor* editor, const QString& title, const QString& suffix = {});
+    void updateSongPath(); // the toolbar's path of the open song
+    QString libraryPathText(const std::filesystem::path& path) const; // songs/chords/A/T.tex
+    void showInFolder(const std::filesystem::path& file);
+    void showPathMenu(const QPoint& at); // the toolbar path's menu
+    // Delete Song…: the songs to the trash with their own scores, taken out of the songbooks
+    // (asked first); false when nothing was deleted.
+    bool deleteSongs(const std::vector<std::filesystem::path>& paths);
+    // Move Song…: into another artist folder of its collection (asked), with its scores and its
+    // \input in the songbooks; false when nothing was moved.
+    bool moveSong(std::filesystem::path path);
+    void afterBooksWritten(); // the Songbooks page and Home after Delete or Move wrote books
     void importSong() { importSongFor(std::nullopt); }
     // Import… of a Home wish: the dialog names the wish; the first save of the song fulfils it.
     void importSongFor(const std::optional<HomeWish>& wish);
@@ -135,7 +148,8 @@ private:
     // the likeliest first, preselected). The list can be typed over, for a folder none of them
     // is, named the way the converter names one. nullopt when the user cancels.
     static std::optional<std::string>
-    askArtistFolder(QWidget* parent, const std::vector<zub::songimport::ArtistFolder>& folders);
+    askArtistFolder(QWidget* parent, const std::vector<zub::songimport::ArtistFolder>& folders,
+                    const QString& title = {});
     // After the first save of a new song (`path`): its pending wish is fulfilled, then Add to
     // Songbooks asks (not while the app is closing).
     void onFirstSave(const std::filesystem::path& path, const std::filesystem::path& root);
@@ -295,7 +309,13 @@ private:
     SongDatesRunner* songDates_ = nullptr;   // when the songs were added (git), for the Recent filter
     QAction* changesAction_ = nullptr;
     SongEditor* editor_ = nullptr;      // the open song, if any
-    QLabel* inputLabel_ = nullptr;
+    PathLabel* pathLabel_ = nullptr;  // the open song's file (songs/chords/A/T.tex), its menu
+    QString pathSuffix_;              // " (new, not saved)" until the first save
+    QAction* showInFolderAction_ = nullptr; // Song menu: the open song
+    QAction* moveSongAction_ = nullptr;     // Song menu: Move Song… (F2)
+    QAction* deleteSongAction_ = nullptr;   // Song menu: Delete Song…
+    QAction* listMoveAction_ = nullptr;     // the Songs list: F2 on the selected song
+    QAction* listDeleteAction_ = nullptr;   // the Songs list: Delete on the selected songs
     std::vector<QAction*> editActions_;     // Edit menu: enabled while the text can be edited
     std::vector<QAction*> songEditActions_; // ... and only those of the song (chords, parts)
     QAction* closeSongAction_ = nullptr;

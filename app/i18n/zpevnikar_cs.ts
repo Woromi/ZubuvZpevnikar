@@ -1609,6 +1609,18 @@ git by je spustil při commitu, pullu, nebo i jen při čtení stavu knihovny. D
         <translation>Žádné neuložené změny</translation>
     </message>
     <message>
+        <source>Could not move these to the trash: %1. They were not deleted, and their songs stay in the songbooks.</source>
+        <translation>Tyto soubory nejde přesunout do koše: %1. Nebyly smazány a jejich písně zůstávají ve zpěvnících.</translation>
+    </message>
+    <message>
+        <source>%1 exists already.</source>
+        <translation>%1 už existuje.</translation>
+    </message>
+    <message>
+        <source>%1 These files could not be moved back: %2.</source>
+        <translation>%1 Tyto soubory nejde vrátit zpět: %2.</translation>
+    </message>
+    <message>
         <source>The wish %1 is done.</source>
         <translation>Přání %1 je splněné.</translation>
     </message>
@@ -1714,6 +1726,14 @@ git by je spustil při commitu, pullu, nebo i jen při čtení stavu knihovny. D
         <translation>Nápo&amp;věda</translation>
     </message>
     <message>
+        <source>&amp;Move Song…</source>
+        <translation>&amp;Přesunout píseň…</translation>
+    </message>
+    <message>
+        <source>&amp;Delete Song…</source>
+        <translation>&amp;Smazat píseň…</translation>
+    </message>
+    <message>
         <source>Scan Songs</source>
         <translation>Projít písně</translation>
     </message>
@@ -1732,6 +1752,22 @@ git by je spustil při commitu, pullu, nebo i jen při čtení stavu knihovny. D
     <message>
         <source>Show Changes</source>
         <translation>Zobrazit změny</translation>
+    </message>
+    <message>
+        <source>Show &amp;in Folder</source>
+        <translation>Zobrazit &amp;ve složce</translation>
+    </message>
+    <message>
+        <source>Open the folder of the song in the file manager</source>
+        <translation>Otevřít složku písně ve správci souborů</translation>
+    </message>
+    <message>
+        <source>Move the song into another artist folder, with its scores; the songbooks follow</source>
+        <translation>Přesunout píseň i s notovými zápisy do složky jiného interpreta; zpěvníky se upraví</translation>
+    </message>
+    <message>
+        <source>Move the song and its scores to the trash and remove it from the songbooks</source>
+        <translation>Přesunout píseň a její notové zápisy do koše a odebrat ji ze zpěvníků</translation>
     </message>
     <message>
         <source>&amp;Undo</source>
@@ -1835,6 +1871,118 @@ Balíček zpěvníku: %3</translation>
         <source>Copy &quot;Artist/Title&quot;</source>
         <comment>the input name of a song</comment>
         <translation>Kopírovat „Interpret/Název“</translation>
+    </message>
+    <message>
+        <source>Copy &amp;Path</source>
+        <translation>Kopírovat &amp;cestu</translation>
+    </message>
+    <message>
+        <source>Delete &quot;%1&quot;?</source>
+        <translation>Smazat „%1“?</translation>
+    </message>
+    <message>
+        <source>Delete &quot;%1&quot; (%2)?</source>
+        <translation>Smazat „%1“ (%2)?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n song(s)?</source>
+        <translation>
+            <numerusform>Smazat %n píseň?</numerusform>
+            <numerusform>Smazat %n písně?</numerusform>
+            <numerusform>Smazat %n písní?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The file and its %n score(s) go to the trash</source>
+        <translation>
+            <numerusform>Soubor a jeho %n notový zápis půjdou do koše</numerusform>
+            <numerusform>Soubor a jeho %n notové zápisy půjdou do koše</numerusform>
+            <numerusform>Soubor a jeho %n notových zápisů půjdou do koše</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The files and their %n score(s) go to the trash</source>
+        <translation>
+            <numerusform>Soubory a jejich %n notový zápis půjdou do koše</numerusform>
+            <numerusform>Soubory a jejich %n notové zápisy půjdou do koše</numerusform>
+            <numerusform>Soubory a jejich %n notových zápisů půjdou do koše</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The file goes to the trash</source>
+        <translation>Soubor půjde do koše</translation>
+    </message>
+    <message>
+        <source>The files go to the trash</source>
+        <translation>Soubory půjdou do koše</translation>
+    </message>
+    <message numerus="yes">
+        <source>; removed from %n songbook(s)</source>
+        <translation>
+            <numerusform>; odebráno z %n zpěvníku</numerusform>
+            <numerusform>; odebráno ze %n zpěvníků</numerusform>
+            <numerusform>; odebráno z %n zpěvníků</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>These songbooks keep it and will not build: %1.</source>
+        <translation>Tyto zpěvníky ji ponechají a nepůjdou sestavit: %1.</translation>
+    </message>
+    <message>
+        <source>Delete Song</source>
+        <translation>Smazat píseň</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Smazat</translation>
+    </message>
+    <message>
+        <source>Deleted %1 (in the trash)</source>
+        <translation>Smazáno: %1 (je v koši)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Deleted %n song(s) (in the trash)</source>
+        <translation>
+            <numerusform>Smazána %n píseň (je v koši)</numerusform>
+            <numerusform>Smazány %n písně (jsou v koši)</numerusform>
+            <numerusform>Smazáno %n písní (jsou v koši)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>; not changed: %1</source>
+        <translation>; nezměněno: %1</translation>
+    </message>
+    <message>
+        <source>Move Song</source>
+        <translation>Přesunout píseň</translation>
+    </message>
+    <message>
+        <source>%1 Nothing was changed.</source>
+        <translation>%1 Nic se nezměnilo.</translation>
+    </message>
+    <message>
+        <source>These songbooks will still use %1 and will not build: %2.</source>
+        <translation>Tyto zpěvníky budou dál používat %1 a nepůjdou sestavit: %2.</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Přesunout</translation>
+    </message>
+    <message>
+        <source>%1 could not be moved: %2</source>
+        <translation>%1 nejde přesunout: %2</translation>
+    </message>
+    <message>
+        <source>Moved to %1</source>
+        <translation>Přesunuto do %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>; renamed in %n songbook(s)</source>
+        <translation>
+            <numerusform>; přejmenováno v %n zpěvníku</numerusform>
+            <numerusform>; přejmenováno ve %n zpěvnících</numerusform>
+            <numerusform>; přejmenováno v %n zpěvnících</numerusform>
+        </translation>
     </message>
     <message>
         <source>The score %1 does not exist: create it, or remove its \lilypondfile line from the song.</source>
@@ -2861,6 +3009,14 @@ Balíček zpěvníku: %3</translation>
         <translation>Přetáhnout je z Přidat písně na zpěvník</translation>
     </message>
     <message>
+        <source>Delete the selected songs of the song list (to the trash)</source>
+        <translation>Smazat vybrané písně seznamu (do koše)</translation>
+    </message>
+    <message>
+        <source>Move the selected song of the song list</source>
+        <translation>Přesunout vybranou píseň seznamu</translation>
+    </message>
+    <message>
         <source>Go to a change in Tidy&apos;s list</source>
         <translation>Přejít na změnu v seznamu Učesat</translation>
     </message>
@@ -3673,6 +3829,11 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Added</source>
         <translation>Přidáno</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <comment>column: the song&apos;s file in the library</comment>
+        <translation>Soubor</translation>
     </message>
 </context>
 <context>

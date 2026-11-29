@@ -46,6 +46,7 @@ add_executable(zub_core_tests
     test_songtags.cpp
     test_gitrepo.cpp
     test_songdates.cpp
+    test_songfiles.cpp
     test_songtodo.cpp
     test_textfile.cpp
     test_version.cpp

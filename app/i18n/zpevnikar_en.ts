@@ -156,6 +156,48 @@
             <numerusform>⚠ %n files with issues</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Delete %n song(s)?</source>
+        <translation>
+            <numerusform>Delete %n song?</numerusform>
+            <numerusform>Delete %n songs?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The file and its %n score(s) go to the trash</source>
+        <translation>
+            <numerusform>The file and its %n score go to the trash</numerusform>
+            <numerusform>The file and its %n scores go to the trash</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The files and their %n score(s) go to the trash</source>
+        <translation>
+            <numerusform>The files and their %n score go to the trash</numerusform>
+            <numerusform>The files and their %n scores go to the trash</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>; removed from %n songbook(s)</source>
+        <translation>
+            <numerusform>; removed from %n songbook</numerusform>
+            <numerusform>; removed from %n songbooks</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Deleted %n song(s) (in the trash)</source>
+        <translation>
+            <numerusform>Deleted %n song (in the trash)</numerusform>
+            <numerusform>Deleted %n songs (in the trash)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>; renamed in %n songbook(s)</source>
+        <translation>
+            <numerusform>; renamed in %n songbook</numerusform>
+            <numerusform>; renamed in %n songbooks</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>PreviewPane</name>

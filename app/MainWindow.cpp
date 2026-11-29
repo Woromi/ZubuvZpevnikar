@@ -23,6 +23,7 @@
 #include "GitProcess.hpp"
 #include "GitRunner.hpp"
 #include "GitTrust.hpp"
+#include "PathLabel.hpp"
 #include "PreviewRunner.hpp"
 #include "ScoreTabs.hpp"
 #include "SettingsDialog.hpp"
@@ -97,7 +98,10 @@
 #include <set>
 #include <system_error>
 #include <utility>
+#include <zub/core/bookfile.hpp>
 #include <zub/core/fretboard.hpp>
+#include <zub/core/songfiles.hpp>
+#include <zub/core/textfile.hpp>
 #include <zub/core/latex.hpp>
 #include <zub/core/library.hpp>
 #include <zub/core/linediff.hpp>
@@ -426,6 +430,30 @@ void MainWindow::createCentralWidget() {
     connect(listPage_, &SongListPage::songActivated, this, &MainWindow::openSong);
     connect(listPage_, &SongListPage::favouriteClicked, this, &MainWindow::toggleFavourite);
     connect(listPage_, &SongListPage::contextMenuRequested, this, &MainWindow::showTableMenu);
+    // F2 and Delete on the list (only while it has the focus): the selected songs.
+    listMoveAction_ = new QAction(tr("&Move Song…"), listPage_->table());
+    listMoveAction_->setShortcut(QKeySequence(Qt::Key_F2));
+    listMoveAction_->setShortcutContext(Qt::WidgetShortcut);
+    connect(listMoveAction_, &QAction::triggered, this, [this] {
+        if (const auto paths = selectedSongPaths(); paths.size() == 1)
+            moveSong(paths.front());
+    });
+    listDeleteAction_ = new QAction(QIcon::fromTheme(QStringLiteral("edit-delete")),
+                                    tr("&Delete Song…"), listPage_->table());
+    listDeleteAction_->setShortcut(QKeySequence(QKeySequence::Delete));
+    listDeleteAction_->setShortcutContext(Qt::WidgetShortcut);
+    connect(listDeleteAction_, &QAction::triggered, this, [this] {
+        const QModelIndex current = listPage_->table()->currentIndex();
+        const int row = current.row();
+        if (deleteSongs(selectedSongPaths()) && row >= 0) {
+            // The list stays where it was: the next song selected.
+            const int next = std::min(row, proxy_->rowCount() - 1);
+            if (next >= 0)
+                listPage_->table()->selectRow(next);
+        }
+    });
+    listPage_->table()->addAction(listMoveAction_);
+    listPage_->table()->addAction(listDeleteAction_);
     // Favourite and Labels… (Ctrl+D, Ctrl+L) take the selected songs on the list.
     connect(listPage_->table()->selectionModel(), &QItemSelectionModel::selectionChanged, this,
             [this] {
@@ -1000,7 +1028,6 @@ void MainWindow::openSong(const QModelIndex& proxyIndex) {
     // Copies: closing the song may change the model.
     const std::filesystem::path path = song->path;
     const QString title = toQString(zub::latex::toDisplayText(song->meta.title));
-    const QString inputName = toQString(song->inputName);
 
     // The open song: just show it again (its edits and undo history stay).
     if (editor_ && editor_->path() == path) {
@@ -1010,7 +1037,7 @@ void MainWindow::openSong(const QModelIndex& proxyIndex) {
     if (!closeSong())
         return;
     if (SongEditor* editor = openEditor(path, title))
-        showSong(editor, title, inputName);
+        showSong(editor, title);
 }
 
 SongEditor* MainWindow::openEditor(const std::filesystem::path& path, const QString& title) {
@@ -1036,7 +1063,7 @@ void MainWindow::noteSongOpenedFrom() {
         songOpenedFrom_ = *view;
 }
 
-void MainWindow::showSong(SongEditor* editor, const QString& title, const QString& toolTip) {
+void MainWindow::showSong(SongEditor* editor, const QString& title, const QString& suffix) {
     noteSongOpenedFrom();
     if (editor_ && editor_ != editor)
         editor_->hideSuggestion();
@@ -1048,7 +1075,8 @@ void MainWindow::showSong(SongEditor* editor, const QString& title, const QStrin
     scores_->setSong(editor);
     songActions_->setSong(editor);
     editor->setWindowTitle(title.isEmpty() ? editor->windowTitle() : title);
-    inputLabel_->setText(toolTip);
+    pathSuffix_ = suffix;
+    updateSongPath();
 
     editorArea_->insertWidget(0, editor);
     editorArea_->setCurrentWidget(editor);
@@ -1065,6 +1093,10 @@ void MainWindow::showSong(SongEditor* editor, const QString& title, const QStrin
         fulfilPendingWish(path);
         if (!songbookRoot_.empty())
             rememberSong(songbookRoot_, path);
+        if (editor_ && editor_->path() == path) { // on disk now: no "(not saved)" after its path
+            pathSuffix_.clear();
+            updateSongPath();
+        }
         QMetaObject::invokeMethod(
             this, [this, path, root = songbookRoot_] { onFirstSave(path, root); },
             Qt::QueuedConnection);
@@ -1381,11 +1413,34 @@ void MainWindow::createSongToolBar() {
     connect(changesAction_, &QAction::toggled, this, &MainWindow::showChanges);
     changesButton_ = songOnly(changesAction_).second; // shown only for a changed song
 
-    // The song's input name ("Artist/Title"), at the right end.
-    inputLabel_ = new QLabel(songToolBar_);
-    inputLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    inputLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    songToolBar_->addWidget(inputLabel_);
+    // The song's file (songs/chords/Artist/Title.tex), at the right end; a click shows its menu.
+    pathLabel_ = new PathLabel(songToolBar_);
+    connect(pathLabel_, &PathLabel::menuRequested, this, &MainWindow::showPathMenu);
+    songToolBar_->addWidget(pathLabel_);
+
+    // The song's file: where it is, moving it to another artist folder, deleting it.
+    showInFolderAction_ = new QAction(QIcon::fromTheme(QStringLiteral("folder-open")),
+                                      tr("Show &in Folder"), this);
+    showInFolderAction_->setToolTip(tr("Open the folder of the song in the file manager"));
+    connect(showInFolderAction_, &QAction::triggered, this, [this] {
+        if (editor_)
+            showInFolder(editor_->path());
+    });
+    moveSongAction_ = new QAction(tr("&Move Song…"), this);
+    moveSongAction_->setToolTip(tr("Move the song into another artist folder, with its scores; "
+                                   "the songbooks follow"));
+    connect(moveSongAction_, &QAction::triggered, this, [this] {
+        if (editor_ && !editor_->isNew())
+            moveSong(editor_->path());
+    });
+    deleteSongAction_ = new QAction(QIcon::fromTheme(QStringLiteral("edit-delete")),
+                                    tr("&Delete Song…"), this);
+    deleteSongAction_->setToolTip(
+        tr("Move the song and its scores to the trash and remove it from the songbooks"));
+    connect(deleteSongAction_, &QAction::triggered, this, [this] {
+        if (editor_ && !editor_->isNew())
+            deleteSongs({editor_->path()});
+    });
 
     // The Song menu: the same actions, with keys (window-wide, on the song page only:
     // updateSongActions).
@@ -1402,6 +1457,7 @@ void MainWindow::createSongToolBar() {
     key(favouriteAction_, QKeySequence(Qt::CTRL | Qt::Key_D)); // like a browser's bookmark
     key(labelsAction_, QKeySequence(Qt::CTRL | Qt::Key_L));
     key(changesAction_, QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
+    key(moveSongAction_, QKeySequence(Qt::Key_F2)); // the rename key
     songMenu_->addAction(addToBooksAction_);
     songMenu_->addSeparator();
     for (QAction* action : {songActions_->tidyAction(), songActions_->makeSmallerAction(),
@@ -1416,6 +1472,9 @@ void MainWindow::createSongToolBar() {
     for (QAction* action : {scores_->playAction(), scores_->playFromStartAction(),
                             scores_->previousBarAction(), scores_->nextBarAction(),
                             scores_->repeatAction()})
+        songMenu_->addAction(action);
+    songMenu_->addSeparator();
+    for (QAction* action : {showInFolderAction_, moveSongAction_, deleteSongAction_})
         songMenu_->addAction(action);
 
     // The score tab's window keys work on the song page only (Ctrl+R is the Songbooks
@@ -1724,6 +1783,9 @@ void MainWindow::updateSongActions() {
     // Ctrl+Shift+B: on the song page only (on the list, its right-click menu takes the selected).
     addToBooksAction_->setEnabled(open && !editor_->isNew() && !songbookRoot_.empty() &&
                                   onSongPage());
+    // The open song's file (F2 is the list's own Move there): on the song page only.
+    for (QAction* action : {showInFolderAction_, moveSongAction_, deleteSongAction_})
+        action->setEnabled(open && !editor_->isNew() && onSongPage());
     activityBar_->setSongEnabled(open);
     songViewAction_->setEnabled(open); // like the bar's button
     // The Songbooks page has its own Ctrl+S (the LaTeX tab); the hidden song is not saved by it.
@@ -1961,14 +2023,30 @@ void MainWindow::showTableMenu(const QPoint& position) {
     menu.addSeparator();
     QAction* copy = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")),
                                    tr("Copy \"Artist/Title\"", "the input name of a song"));
+    QAction* copyPath = menu.addAction(tr("Copy &Path"));
+    QAction* folder = menu.addAction(QIcon::fromTheme(QStringLiteral("folder-open")),
+                                     tr("Show &in Folder"));
+    folder->setVisible(one);
+    menu.addSeparator();
+    listMoveAction_->setVisible(one);
+    menu.addAction(listMoveAction_);
+    menu.addAction(listDeleteAction_);
     // The model may be reset or re-sorted while the menu is open.
     const QPersistentModelIndex row(index);
     QAction* chosen = menu.exec(table->viewport()->mapToGlobal(position));
+    listMoveAction_->setVisible(true); // hidden for several rows: F2 must keep working
     if (chosen == open) {
         if (row.isValid())
             openSong(row);
     } else if (chosen == books) {
         addToSongbooks(paths.front(), false);
+    } else if (chosen == copyPath) {
+        QStringList files;
+        for (const auto& path : paths)
+            files << QDir::toNativeSeparators(toQString(path));
+        QGuiApplication::clipboard()->setText(files.join(QLatin1Char('\n')));
+    } else if (chosen == folder) {
+        showInFolder(paths.front());
     } else if (chosen == copy) {
         // The name a songbook's \input uses: relative to the song's collection.
         QStringList names;
@@ -2049,7 +2127,7 @@ void MainWindow::refreshSongMetadata(SongEditor* editor, const std::string& cont
     }
     editor->setWindowTitle(toQString(zub::latex::toDisplayText(meta->title)));
     if (editor == editor_) {
-        inputLabel_->setText(toQString(inputNameOf(editor)));
+        updateSongPath();
         updateWindowTitle();
     }
     auto todos = zub::todo::notes(content);
@@ -2103,6 +2181,422 @@ void MainWindow::createPreview() {
             : QStringLiteral("score-%1").arg(QApplication::applicationPid())));
     scoreDirs_.playbackDir = toPath(QDir(cache).absoluteFilePath(QStringLiteral("playback")));
     scoreDirs_.soundsDir = toPath(QDir(cache).absoluteFilePath(QStringLiteral("sounds")));
+}
+
+QString MainWindow::libraryPathText(const std::filesystem::path& path) const {
+    const auto relative = path.lexically_relative(songbookRoot_);
+    return relative.empty() || *relative.begin() == ".." ? toQString(path) : toQString(relative);
+}
+
+void MainWindow::updateSongPath() {
+    if (!editor_) {
+        pathLabel_->setPath({}, {});
+        return;
+    }
+    pathLabel_->setPath(libraryPathText(editor_->path()) + pathSuffix_,
+                        QDir::toNativeSeparators(toQString(editor_->path())));
+}
+
+void MainWindow::showInFolder(const std::filesystem::path& file) {
+    // The folder in the file manager (selecting the file itself would need D-Bus on Linux).
+    QDesktopServices::openUrl(QUrl::fromLocalFile(toQString(file.parent_path())));
+}
+
+void MainWindow::showPathMenu(const QPoint& at) {
+    if (!editor_)
+        return;
+    QMenu menu(this);
+    const bool onDisk = !editor_->isNew();
+    if (onDisk)
+        menu.addAction(showInFolderAction_);
+    QAction* copyPath =
+        menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), tr("Copy &Path"));
+    QAction* copyName = menu.addAction(tr("Copy \"Artist/Title\"", "the input name of a song"));
+    if (onDisk) {
+        menu.addSeparator();
+        menu.addAction(moveSongAction_);
+        menu.addAction(deleteSongAction_);
+    }
+    QAction* chosen = menu.exec(at);
+    if (!editor_)
+        return;
+    if (chosen == copyPath)
+        QGuiApplication::clipboard()->setText(QDir::toNativeSeparators(toQString(editor_->path())));
+    else if (chosen == copyName)
+        QGuiApplication::clipboard()->setText(toQString(inputNameOf(editor_)));
+}
+
+namespace {
+
+// A songbook that \inputs some of the songs: what Delete or Move changes in it.
+struct BookUse {
+    std::filesystem::path file;
+    QString name;       // shown: the book's file name without .tex
+    std::string text;   // as read (a write checks it is unchanged)
+    bool locked = false;
+    bool unsavedLatex = false; // its LaTeX tab has unsaved edits: not written
+};
+
+// The books naming one of `names` in an \input (`commented`: a `% \input{X}` too, which keeps a
+// taken-out song's place and follows a move).
+std::vector<BookUse> booksUsing(const std::filesystem::path& root,
+                                const std::vector<std::string>& names, const QString& unsavedBook,
+                                bool commented) {
+    std::vector<BookUse> uses;
+    for (const auto& relative : zub::bookfile::findBooks(root)) {
+        const auto file = root / relative;
+        auto text = zub::readTextFile(file);
+        if (!text)
+            continue;
+        const auto inputs = zub::bookfile::inputs(*text);
+        if (std::ranges::none_of(names, [&](const std::string& name) {
+                int found = 0;
+                if (commented)
+                    (void)zub::songfiles::renameInput(*text, name, name, &found);
+                return found > 0 || std::ranges::find(inputs, name) != inputs.end();
+            }))
+            continue;
+        BookUse use;
+        use.file = file;
+        use.name = toQString(relative.stem());
+        use.locked = zub::bookfile::readSettings(*text).locked;
+        use.unsavedLatex = toQString(relative) == unsavedBook;
+        use.text = std::move(*text);
+        uses.push_back(std::move(use));
+    }
+    return uses;
+}
+
+// An artist folder (songs/<collection>/<Artist>) left empty by a move or delete goes too; never
+// a non-empty one, never a collection's own folder.
+void removeIfEmpty(const std::filesystem::path& root, const std::filesystem::path& folder) {
+    std::error_code ec;
+    if (folder.parent_path().parent_path().lexically_normal() !=
+        (root / "songs").lexically_normal())
+        return;
+    if (std::filesystem::is_directory(folder, ec) && std::filesystem::is_empty(folder, ec))
+        std::filesystem::remove(folder, ec);
+}
+
+} // namespace
+
+void MainWindow::afterBooksWritten() {
+    // The Songbooks page reads its book again (unless its LaTeX tab holds unsaved edits: that
+    // book was not written), Home's cards follow.
+    if (songbooksPage_->bookWithUnsavedLatex().isEmpty())
+        songbooksPage_->reloadList();
+    homeTimer_->start();
+}
+
+bool MainWindow::deleteSongs(const std::vector<std::filesystem::path>& paths) {
+    if (paths.empty() || songbookRoot_.empty())
+        return false;
+    // The open song is closed first, the usual way (its unsaved edits and new scores asked
+    // about): from then on only files on disk are involved. Reopened if the delete is cancelled.
+    std::optional<std::filesystem::path> reopen;
+    if (editor_ && std::ranges::find(paths, editor_->path()) != paths.end()) {
+        reopen = editor_->path();
+        if (!closeSong())
+            return false;
+    }
+    const auto cancelled = [&] {
+        if (reopen)
+            openExistingSong(*reopen);
+        return false;
+    };
+    // What goes: each song with its own scores; where they are \input.
+    struct Doomed {
+        std::filesystem::path song;
+        std::string name;
+        std::vector<std::filesystem::path> files; // the song first
+    };
+    std::vector<Doomed> doomed;
+    int scoreCount = 0;
+    for (const auto& path : paths) {
+        Doomed d{path, inputNameOfPath(path), {path}};
+        if (const auto text = zub::readTextFile(path)) {
+            for (const auto& score : zub::songfiles::ownScores(songbookRoot_, path, *text)) {
+                d.files.push_back(score);
+                ++scoreCount;
+            }
+        }
+        doomed.push_back(std::move(d));
+    }
+    std::vector<std::string> names;
+    for (const auto& d : doomed)
+        names.push_back(d.name);
+    auto books = booksUsing(songbookRoot_, names, songbooksPage_->bookWithUnsavedLatex(), false);
+    QStringList kept; // books that keep the song: locked, or with unsaved LaTeX
+    int changing = 0;
+    for (const auto& book : books) {
+        if (book.locked || book.unsavedLatex)
+            kept << book.name;
+        else
+            ++changing;
+    }
+
+    QString question;
+    const bool single = paths.size() == 1;
+    if (single) {
+        const int row = model_->rowOf(paths.front());
+        const QString title = row >= 0 ? model_->index(row, SongTableModel::Title).data().toString()
+                                       : toQString(paths.front().stem());
+        const QString artist =
+            row >= 0 ? model_->index(row, SongTableModel::Artist).data().toString() : QString();
+        question = artist.isEmpty() ? tr("Delete \"%1\"?").arg(title)
+                                    : tr("Delete \"%1\" (%2)?").arg(title, artist);
+    } else {
+        question = tr("Delete %n song(s)?", nullptr, static_cast<int>(paths.size()));
+    }
+    QStringList details;
+    QString line =
+        scoreCount == 0 ? (single ? tr("The file goes to the trash")
+                                  : tr("The files go to the trash"))
+        : single        ? tr("The file and its %n score(s) go to the trash", nullptr, scoreCount)
+                        : tr("The files and their %n score(s) go to the trash", nullptr, scoreCount);
+    if (changing > 0)
+        line += tr("; removed from %n songbook(s)", nullptr, changing);
+    details << line + QLatin1Char('.');
+    if (!kept.isEmpty())
+        details << tr("These songbooks keep it and will not build: %1.")
+                       .arg(kept.join(QStringLiteral(", ")));
+    QMessageBox box(QMessageBox::Warning, tr("Delete Song"), question, QMessageBox::Cancel, this);
+    box.setObjectName(QStringLiteral("deleteSongBox"));
+    box.setInformativeText(details.join(QLatin1Char('\n')));
+    QPushButton* remove = box.addButton(tr("Delete"), QMessageBox::DestructiveRole);
+    box.setDefaultButton(QMessageBox::Cancel); // Delete then Enter must not delete
+    box.exec();
+    if (box.clickedButton() != remove)
+        return cancelled();
+
+    // Qt makes the trash folder only inside an existing data folder (~/.local/share): a fresh
+    // home may not have it yet.
+    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
+    // Song by song, its files to the trash; the songbooks then lose the songs that went.
+    std::vector<std::string> gone;
+    QStringList failed;
+    for (const auto& d : doomed) {
+        for (const auto& file : d.files) {
+            std::error_code ec;
+            if (std::filesystem::exists(file, ec) && !QFile::moveToTrash(toQString(file))) {
+                failed << libraryPathText(file);
+                if (file == d.song)
+                    break; // the song stays: its scores too
+            }
+        }
+        std::error_code ec;
+        if (!std::filesystem::exists(d.song, ec)) {
+            gone.push_back(d.name);
+            removeIfEmpty(songbookRoot_, d.song.parent_path());
+            forgetSong(songbookRoot_, d.song); // no more under Continue editing
+        }
+    }
+    QStringList notChanged;
+    int removedFrom = 0;
+    for (const auto& book : books) {
+        if (book.locked || book.unsavedLatex)
+            continue;
+        const auto now = zub::readTextFile(book.file);
+        auto parsed = zub::bookfile::parse(book.text);
+        if (!now || *now != book.text || !parsed) {
+            notChanged << book.name;
+            continue;
+        }
+        std::string text = book.text;
+        bool problem = false;
+        for (std::size_t e = 0; e < parsed->environments.size(); ++e) {
+            auto songs = parsed->environments[e].songs();
+            const auto before = songs.size();
+            std::erase_if(songs, [&](const std::string& name) {
+                return std::ranges::find(gone, name) != gone.end();
+            });
+            if (songs.size() == before)
+                continue;
+            auto edited = zub::bookfile::setSongs(text, e, songs);
+            if (!edited) {
+                problem = true;
+                break;
+            }
+            text = std::move(*edited);
+            parsed = zub::bookfile::parse(text); // the positions moved
+            if (!parsed) {
+                problem = true;
+                break;
+            }
+        }
+        if (problem) {
+            notChanged << book.name;
+            continue;
+        }
+        if (text == book.text)
+            continue; // its \input stood outside the song lists
+        if (!zub::writeTextFileAtomic(book.file, text)) {
+            notChanged << book.name;
+            continue;
+        }
+        ++removedFrom;
+    }
+    reloadSongbook();
+    afterBooksWritten();
+    if (!failed.isEmpty())
+        QMessageBox::warning(this, tr("Delete Song"),
+                             tr("Could not move these to the trash: %1. They were not deleted, "
+                                "and their songs stay in the songbooks.")
+                                 .arg(failed.join(QStringLiteral(", "))));
+    if (gone.empty())
+        return false;
+    QString message =
+        gone.size() == 1 && single
+            ? tr("Deleted %1 (in the trash)").arg(libraryPathText(paths.front()))
+            : tr("Deleted %n song(s) (in the trash)", nullptr, static_cast<int>(gone.size()));
+    if (removedFrom > 0)
+        message += tr("; removed from %n songbook(s)", nullptr, removedFrom);
+    if (!notChanged.isEmpty())
+        message += tr("; not changed: %1").arg(notChanged.join(QStringLiteral(", ")));
+    statusBar()->showMessage(message, 10000);
+    return true;
+}
+
+bool MainWindow::moveSong(std::filesystem::path path) { // a copy: the editor may go
+    if (songbookRoot_.empty())
+        return false;
+    // The open song is closed first, the usual way (unsaved edits and new scores asked about):
+    // the move then works on the files as they are on disk, and the song opens again after.
+    const bool open = editor_ && editor_->path() == path;
+    if (open && !closeSong())
+        return false;
+    const auto done = [&](bool moved, const std::filesystem::path& at) {
+        if (open)
+            openExistingSong(at);
+        return moved;
+    };
+    const auto text = zub::readTextFile(path);
+    const auto collection = zub::collectionOf(songbookRoot_, path);
+    if (!text || !collection)
+        return done(false, path);
+    // The credited artists' folders first (as Import asks), then the collection's others.
+    const std::string current = toUtf8(path.parent_path().filename());
+    std::vector<zub::songimport::ArtistFolder> folders;
+    if (const auto meta = zub::parseSong(*text))
+        folders = zub::songimport::artistFolders(songbookRoot_, meta->value("by"), *collection);
+    std::erase_if(folders, [&](const auto& f) { return f.folder == current; });
+    std::vector<std::string> others;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(
+             songbookRoot_ / "songs" / pathFromUtf8(*collection), ec)) {
+        const std::string name = toUtf8(entry.path().filename());
+        if (entry.is_directory(ec) && name != current &&
+            std::ranges::none_of(folders, [&](const auto& f) { return f.folder == name; }))
+            others.push_back(name);
+    }
+    std::ranges::sort(others);
+    for (const auto& name : others)
+        folders.push_back({name, name, true});
+    if (folders.empty())
+        folders.push_back({current, current, true}); // something to edit
+    const auto folder = askArtistFolder(this, folders, tr("Move Song"));
+    if (!folder || *folder == current)
+        return done(false, path);
+    const auto plan = zub::songfiles::planMove(songbookRoot_, path, *text, *folder);
+    if (!plan) {
+        QMessageBox::warning(this, tr("Move Song"),
+                             tr("%1 Nothing was changed.").arg(toQString(plan.error())));
+        return done(false, path);
+    }
+    auto books = booksUsing(songbookRoot_, {plan->oldName},
+                            songbooksPage_->bookWithUnsavedLatex(), true);
+    QStringList kept;
+    for (const auto& book : books)
+        if (book.locked || book.unsavedLatex)
+            kept << book.name;
+    if (!kept.isEmpty()) {
+        QMessageBox box(QMessageBox::Warning, tr("Move Song"),
+                        tr("These songbooks will still use %1 and will not build: %2.")
+                            .arg(toQString(plan->oldName), kept.join(QStringLiteral(", "))),
+                        QMessageBox::Cancel, this);
+        QPushButton* move = box.addButton(tr("Move"), QMessageBox::AcceptRole);
+        box.setDefaultButton(QMessageBox::Cancel);
+        box.exec();
+        if (box.clickedButton() != move)
+            return done(false, path);
+    }
+
+    // The files, undone on a failure. Each target is looked at again right before its rename
+    // (rename would replace a file that appeared since the plan).
+    std::vector<const zub::songfiles::Rename*> renamed;
+    const auto newDir = plan->files.front().to.parent_path();
+    const bool newFolder = !std::filesystem::exists(newDir, ec);
+    std::filesystem::create_directories(newDir, ec);
+    QString failure;
+    for (const auto& rename : plan->files) {
+        if (std::filesystem::exists(rename.to, ec)) {
+            failure = tr("%1 exists already.").arg(libraryPathText(rename.to));
+            break;
+        }
+        std::filesystem::rename(rename.from, rename.to, ec);
+        if (ec) {
+            failure = tr("%1 could not be moved: %2")
+                          .arg(libraryPathText(rename.from), toQString(ec.message()));
+            break;
+        }
+        renamed.push_back(&rename);
+    }
+    if (failure.isEmpty() && plan->songText != *text) {
+        if (auto written = zub::writeTextFileAtomic(plan->files.front().to, plan->songText);
+            !written)
+            failure = toQString(written.error());
+    }
+    if (!failure.isEmpty()) {
+        QStringList stuck; // files the undo could not move back
+        for (auto it = renamed.rbegin(); it != renamed.rend(); ++it) {
+            std::filesystem::rename((*it)->to, (*it)->from, ec);
+            if (ec)
+                stuck << libraryPathText((*it)->to);
+        }
+        if (newFolder)
+            removeIfEmpty(songbookRoot_, newDir);
+        QMessageBox::warning(this, tr("Move Song"),
+                             stuck.isEmpty()
+                                 ? tr("%1 Nothing was changed.").arg(failure)
+                                 : tr("%1 These files could not be moved back: %2.")
+                                       .arg(failure, stuck.join(QStringLiteral(", "))));
+        reloadSongbook();
+        return done(false, stuck.isEmpty() ? path : plan->files.front().to);
+    }
+    removeIfEmpty(songbookRoot_, path.parent_path());
+    // The songbooks' \input follow, where they may be written.
+    QStringList notChanged;
+    int renamedIn = 0;
+    for (const auto& book : books) {
+        if (book.locked || book.unsavedLatex)
+            continue;
+        const auto now = zub::readTextFile(book.file);
+        if (!now || *now != book.text) {
+            notChanged << book.name;
+            continue;
+        }
+        const std::string edited =
+            zub::songfiles::renameInput(book.text, plan->oldName, plan->newName);
+        if (edited == book.text)
+            continue;
+        if (!zub::writeTextFileAtomic(book.file, edited)) {
+            notChanged << book.name;
+            continue;
+        }
+        ++renamedIn;
+    }
+    const auto newPath = plan->files.front().to;
+    forgetSong(songbookRoot_, path);
+    rememberSong(songbookRoot_, newPath);
+    reloadSongbook();
+    afterBooksWritten();
+    QString message = tr("Moved to %1").arg(toQString(plan->newName));
+    if (renamedIn > 0)
+        message += tr("; renamed in %n songbook(s)", nullptr, renamedIn);
+    if (!notChanged.isEmpty())
+        message += tr("; not changed: %1").arg(notChanged.join(QStringLiteral(", ")));
+    statusBar()->showMessage(message, 10000);
+    return done(true, newPath);
 }
 
 std::string MainWindow::inputNameOf(const SongEditor* editor) const {
@@ -2569,7 +3063,8 @@ std::filesystem::path MainWindow::findConverter() const {
 
 std::optional<std::string>
 MainWindow::askArtistFolder(QWidget* parent,
-                            const std::vector<zub::songimport::ArtistFolder>& folders) {
+                            const std::vector<zub::songimport::ArtistFolder>& folders,
+                            const QString& title) {
     // The converter names the folder after the whole credit, which the songbook never does.
     // Filing into an existing folder is the usual case, so only a folder to be made is marked.
     QStringList items;
@@ -2578,9 +3073,9 @@ MainWindow::askArtistFolder(QWidget* parent,
         items << (choice.exists ? folder : tr("%1 (new folder)").arg(folder));
     }
     bool ok = false;
-    const QString answer =
-        QInputDialog::getItem(parent, tr("Artist Folder"),
-                              tr("Which artist folder does the song go in?"), items, 0, true, &ok);
+    const QString answer = QInputDialog::getItem(
+        parent, title.isEmpty() ? tr("Artist Folder") : title,
+        tr("Which artist folder does the song go in?"), items, 0, true, &ok);
     if (!ok)
         return std::nullopt;
     if (const auto at = items.indexOf(answer); at >= 0)
@@ -2657,7 +3152,7 @@ void MainWindow::importSongFor(const std::optional<HomeWish>& wish) {
     const auto meta = zub::parseSong(imported.content);
     const QString title =
         meta ? toQString(zub::latex::toDisplayText(meta->title)) : toQString(target.stem());
-    showSong(editor, title, toQString(dest.inputName) + tr(" (imported, not saved)"));
+    showSong(editor, title, tr(" (imported, not saved)"));
     if (wish)
         pendingWish_ = PendingWish{target, *wish}; // fulfilled by the first save
     QStringList notes;
@@ -2711,7 +3206,7 @@ bool MainWindow::openExistingSong(const std::filesystem::path& path) {
         delete editor;
         return false;
     }
-    showSong(editor, {}, toQString(inputNameOf(editor))); // remembers it for Continue editing
+    showSong(editor, {}); // remembers it for Continue editing
     return true;
 }
 
@@ -2766,7 +3261,7 @@ void MainWindow::newSongFor(const std::optional<HomeWish>& wish) {
         zub::songimport::newSong(toStdString(dialog.title()), toStdString(dialog.artist()));
     auto* editor = new SongEditor(dest.path, *repository_);
     editor->openNew(song.text);
-    showSong(editor, dialog.title(), toQString(dest.inputName) + tr(" (new, not saved)"));
+    showSong(editor, dialog.title(), tr(" (new, not saved)"));
     if (wish)
         pendingWish_ = PendingWish{dest.path, *wish}; // fulfilled by the first save
     editor->setCursorByteOffset(song.cursor);

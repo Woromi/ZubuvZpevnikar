@@ -12,6 +12,9 @@
 
 // Table of the songs of a zub::Library: one row per song, display text already converted
 // from TeX.
+// A song's file as the library names it: songs/<collection>/<Artist>/<Title>.tex.
+QString songFileText(const zub::SongEntry& song);
+
 class SongTableModel : public QAbstractTableModel {
     Q_OBJECT
 
@@ -29,7 +32,8 @@ public:
         Labels, // the tags except "fav"
         Todo,
         Changes,
-        Added, // when the song was added (git); last, so no other column moves
+        Added, // when the song was added (git)
+        File,  // songs/<collection>/<Artist>/<Title>.tex: sorted, a song in a wrong folder shows
         ColumnCount
     };
     enum Role {

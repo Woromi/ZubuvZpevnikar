@@ -224,6 +224,15 @@ void rememberSong(const std::filesystem::path& root, const std::filesystem::path
     QSettings{}.setValue(settingsKey(root), list);
 }
 
+void forgetSong(const std::filesystem::path& root, const std::filesystem::path& song) {
+    if (root.empty())
+        return;
+    const auto relative = song.lexically_normal().lexically_relative(root.lexically_normal());
+    QStringList list = QSettings{}.value(settingsKey(root)).toStringList();
+    if (list.removeAll(toQString(relative)) > 0)
+        QSettings{}.setValue(settingsKey(root), list);
+}
+
 QString splitWords(const QString& part) {
     QString words;
     for (qsizetype i = 0; i < part.size(); ++i) {

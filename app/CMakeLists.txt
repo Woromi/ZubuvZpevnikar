@@ -52,6 +52,8 @@ qt_add_library(zpevnikar_app STATIC
     GitRunner.cpp
     GitPage.hpp
     GitPage.cpp
+    PathLabel.hpp
+    PathLabel.cpp
     SongbookCheck.hpp
     SongbookCheck.cpp
     PreviewPane.hpp

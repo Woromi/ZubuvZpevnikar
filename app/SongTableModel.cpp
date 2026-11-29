@@ -207,6 +207,11 @@ int SongTableModel::columnCount(const QModelIndex& parent) const {
     return parent.isValid() ? 0 : ColumnCount;
 }
 
+QString songFileText(const zub::SongEntry& song) {
+    return QStringLiteral("songs/") + toQString(song.collection) + QLatin1Char('/') +
+           toQString(song.inputName) + QStringLiteral(".tex");
+}
+
 QVariant SongTableModel::data(const QModelIndex& index, int role) const {
     if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
         return {};
@@ -245,6 +250,8 @@ QVariant SongTableModel::data(const QModelIndex& index, int role) const {
                                           QLocale::ShortFormat);
             return row.dates.uncommitted ? tr("new", "a song not committed to git yet")
                                          : QString();
+        case File:
+            return songFileText(row.entry);
         default:
             return {};
         }
@@ -364,6 +371,8 @@ QVariant SongTableModel::headerData(int section, Qt::Orientation orientation, in
         return tr("Possible changes");
     case Added:
         return tr("Added");
+    case File:
+        return tr("File", "column: the song's file in the library");
     default:
         return {};
     }

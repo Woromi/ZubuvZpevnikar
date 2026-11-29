@@ -202,6 +202,7 @@ constexpr OptionalColumn kOptionalColumns[] = {
     {SongTableModel::Tempo, "tempo", false},       {SongTableModel::Meter, "meter", false},
     {SongTableModel::Capo, "capo", false},         {SongTableModel::Tabs, "tabs", true},
     {SongTableModel::Labels, "labels", true},      {SongTableModel::Todo, "todo", false},
+    {SongTableModel::File, "file", false},
 };
 const auto columnsKey = QStringLiteral("songList/columns");
 

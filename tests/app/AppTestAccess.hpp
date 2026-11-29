@@ -8,6 +8,7 @@
 #include "ConverterRunner.hpp"
 #include "FindBar.hpp"
 #include "GitPage.hpp"
+#include "PathLabel.hpp"
 #include "MainWindow.hpp"
 #include "PlaybackRunner.hpp"
 #include "PreviewPane.hpp"
@@ -70,6 +71,11 @@ struct AppTestAccess {
     static void showTableMenu(MainWindow& w, const QPoint& at) { w.showTableMenu(at); }
     static HomePage* homePage(MainWindow& w) { return w.homePage_; }
     static GitPage* gitPage(MainWindow& w) { return w.gitPage_; }
+    static PathLabel* pathLabel(MainWindow& w) { return w.pathLabel_; }
+    static bool moveSong(MainWindow& w, const std::filesystem::path& p) { return w.moveSong(p); }
+    static bool deleteSongs(MainWindow& w, const std::vector<std::filesystem::path>& paths) {
+        return w.deleteSongs(paths);
+    }
     static ActivityBar* activityBar(MainWindow& w) { return w.activityBar_; }
     static QAction* gitViewAction(MainWindow& w) { return w.gitViewAction_; }
     static void openSettings(MainWindow& w) { w.openSettings(); }
