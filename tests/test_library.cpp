@@ -184,9 +184,10 @@ TEST_CASE("scanLibrary reads the real songbook without issues", "[.integration]"
     }
     for (const auto& song : library->songs)
         CHECK(zub::collectionOf(realRepo, song.path) == song.collection);
-    // "% TODO: Solo" and the like (8 songs on 2026-11-08)
+    // "% TODO: Solo" and the like are read from real songs (8 songs on 2026-11-08, 7 on 2026-11-29:
+    // the count falls as songs get finished, so only that some are found).
     CHECK(std::ranges::count_if(library->songs, [](const auto& s) { return !s.todos.empty(); }) >=
-          8);
+          1);
     for (const auto& song : library->songs) {
         INFO(song.inputName);
         CHECK_FALSE(song.meta.title.empty());
