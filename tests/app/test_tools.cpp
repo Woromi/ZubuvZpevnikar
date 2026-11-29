@@ -22,6 +22,8 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTemporaryDir>
+#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -29,6 +31,7 @@
 #include <QTest>
 #include <QToolButton>
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -155,6 +158,45 @@ TEST_CASE("Preview: a song with strumming patterns builds without a question",
                              120000));
     INFO(A::status(*A::preview(w))->text().toStdString());
     CHECK_FALSE(question.fired());
+}
+
+// The app writes header options itself (zub::songheader::setOption: byte-exact, no Tidy), in a
+// copy of the converter's order (prelude_rank). If the two drift apart, the app and Tidy move
+// options back and forth in the songs: every option added by the app, in any order, must be
+// where the built-in converter's tidy leaves it.
+TEST_CASE("Converter: the app writes header options in tidy's order", "[.tools][app][converter]") {
+    useBuiltConverter();
+    using zub::songheader::setOption;
+    // Every key the order names, chr and str (multi-line, last), and one it does not name.
+    const std::vector<std::pair<std::string, std::string>> options = {
+        {"str", "{\\strum{}{D-DU-UDU}}"}, {"chr", "{\\gtab{G}{320003}}"}, {"pap", "{a4,a5}"},
+        {"foo", "{1}"}, {"src", "{https://example.org/x}"}, {"tags", "{fav}"},
+        {"key", "{G}"}, {"lang", "{czech}"}, {"cap", "{2}"}, {"met", "{4/4}"},
+        {"tem", "{120}"}, {"tun", "{Standard}"}, {"ori", "{Y}"}};
+    const std::string start = "\\beginsong{Drift}[\n    by={X},\n]\n\n\\beginverse\n"
+                              "    \\[G]One line\n\\endverse\n\\endsong\n";
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const auto file = toPath(dir.path()) / "Drift.tex";
+    // Added last to first and first to last: the order must come out the same either way.
+    for (const bool reversed : {false, true}) {
+        std::string text = start;
+        auto order = options;
+        if (reversed)
+            std::ranges::reverse(order);
+        for (const auto& [key, value] : order)
+            text = setOption(text, key, value);
+        INFO(text);
+        apptest::writeFile(file, text);
+        QProcess tidy;
+        tidy.start(toQString(converterPath()),
+                   {QStringLiteral("tidy"), toQString(file), QStringLiteral("-o"),
+                    QStringLiteral("-")});
+        REQUIRE(tidy.waitForFinished(30000));
+        INFO(tidy.readAllStandardError().toStdString());
+        REQUIRE(tidy.exitCode() == 0);
+        CHECK(tidy.readAllStandardOutput().toStdString() == text);
+    }
 }
 
 TEST_CASE("Converter: Measure offers pap, is cancelled by typing and by Tidy",
