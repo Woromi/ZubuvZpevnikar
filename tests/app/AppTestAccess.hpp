@@ -125,6 +125,10 @@ struct AppTestAccess {
         return w.openExistingSong(path);
     }
     static void newSong(MainWindow& w) { w.newSong(); }
+    static std::optional<std::string>
+    askArtistFolder(MainWindow& w, const std::vector<zub::songimport::ArtistFolder>& folders) {
+        return MainWindow::askArtistFolder(&w, folders);
+    }
     static void saveCurrent(MainWindow& w) { w.saveCurrent(); }
     static bool closeSong(MainWindow& w) { return w.closeSong(); }
     static std::filesystem::path findConverter(MainWindow& w) { return w.findConverter(); }

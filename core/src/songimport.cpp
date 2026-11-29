@@ -1,5 +1,6 @@
 #include "zub/core/songimport.hpp"
 
+#include "zub/core/latex.hpp"
 #include "zub/core/library.hpp"
 #include "zub/core/song.hpp"
 #include "zub/core/songbook.hpp"
@@ -290,6 +291,94 @@ Destination destination(const fs::path& songbookRoot, std::string_view inputName
         }
     }
     return {chords / fromUtf8(name + ".tex"), name};
+}
+
+std::vector<std::string> creditedArtists(std::string_view by) {
+    std::vector<std::string> artists;
+    const auto add = [&](std::string_view part) {
+        const auto text = latex::toDisplayText(trim(part));
+        auto name = std::string(trim(text));
+        if (!name.empty())
+            artists.push_back(std::move(name));
+    };
+    int depth = 0;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i < by.size(); ++i) {
+        const char c = by[i];
+        if (c == '\\') {
+            ++i; // an escaped brace or comma is text
+        } else if (c == '{') {
+            ++depth;
+        } else if (c == '}') {
+            depth = std::max(0, depth - 1);
+        } else if (c == ',' && depth == 0) {
+            add(by.substr(start, i - start));
+            start = i + 1;
+        }
+    }
+    add(by.substr(std::min(start, by.size())));
+    return artists;
+}
+
+std::vector<ArtistFolder> artistFolders(const fs::path& songbookRoot, std::string_view by,
+                                        std::string_view collection) {
+    const auto artists = creditedArtists(by);
+    if (artists.size() < 2)
+        return {};
+    // The folders of the collection, by their lowercase names.
+    std::vector<std::string> onDisk;
+    std::error_code ec;
+    const auto root = songbookRoot / "songs" / fromUtf8(std::string(collection));
+    for (fs::directory_iterator entries(root, ec), end; !ec && entries != end;
+         entries.increment(ec)) {
+        std::error_code entryEc;
+        if (entries->is_directory(entryEc))
+            onDisk.push_back(utf8(entries->path().filename()));
+    }
+    const auto make = [&](std::string folder, std::string who) {
+        ArtistFolder choice{std::move(folder), std::move(who), false};
+        const auto lower = asciiLower(choice.folder);
+        for (const auto& existing : onDisk) {
+            if (asciiLower(existing) == lower) {
+                choice.folder = existing;
+                choice.exists = true;
+                break;
+            }
+        }
+        return choice;
+    };
+
+    std::vector<ArtistFolder> each;
+    std::string surnames;
+    std::string credit;
+    for (const auto& artist : artists) {
+        each.push_back(make(fileNameOf(artist), artist));
+        const auto space = artist.find_last_of(' ');
+        surnames += space == std::string::npos ? artist : artist.substr(space + 1);
+        surnames += ' ';
+        credit += (credit.empty() ? "" : ", ") + artist;
+    }
+    auto duo = make(fileNameOf(surnames), credit);
+
+    std::vector<ArtistFolder> choices;
+    const auto add = [&](const ArtistFolder& choice) {
+        if (choice.folder.empty())
+            return;
+        const auto lower = asciiLower(choice.folder);
+        if (std::ranges::none_of(choices, [&](const ArtistFolder& c) {
+                return asciiLower(c.folder) == lower;
+            }))
+            choices.push_back(choice);
+    };
+    if (duo.exists)
+        add(duo);
+    for (const auto& choice : each)
+        if (choice.exists)
+            add(choice);
+    for (const auto& choice : each)
+        add(choice);
+    add(duo);
+    return choices;
 }
 
 std::optional<fs::path> existingSong(const fs::path& songbookRoot, std::string_view inputName) {

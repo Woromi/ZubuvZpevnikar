@@ -1,6 +1,7 @@
 // File > New Song: the dialog, the unsaved editor, the collection and what Save writes.
 #include <algorithm>
 #include <QComboBox>
+#include <QInputDialog>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QTest>
@@ -134,4 +135,39 @@ TEST_CASE("New Song: an existing artist keeps their folder; an existing song can
     CHECK(open.fired());
     REQUIRE(A::editor(w) != nullptr);
     CHECK(A::editor(w)->path() == fixture / "songs/chords/Hand/Old.tex");
+}
+
+TEST_CASE("Import: a song of several artists asks for its folder", "[app][import]") {
+    apptest::Fixture fixture;
+    MainWindow w;
+    const std::vector<zub::songimport::ArtistFolder> folders{
+        {"NovakSvoboda", "Jan Novák, Petr Svoboda", true},
+        {"JanNovak", "Jan Novák", false},
+    };
+    SECTION("the likeliest is preselected") {
+        auto answer = apptest::answerTitledDialog(MainWindow::tr("Artist Folder"),
+                                                  [](QDialog* d) { d->accept(); });
+        CHECK(A::askArtistFolder(w, folders) == std::optional<std::string>("NovakSvoboda"));
+    }
+    SECTION("another one picked") {
+        auto answer = apptest::answerTitledDialog(MainWindow::tr("Artist Folder"), [](QDialog* d) {
+            auto* input = static_cast<QInputDialog*>(d);
+            input->setTextValue(input->comboBoxItems().at(1));
+            d->accept();
+        });
+        CHECK(A::askArtistFolder(w, folders) == std::optional<std::string>("JanNovak"));
+    }
+    SECTION("a folder typed in is named like the converter names one") {
+        auto answer = apptest::answerInputDialog(QStringLiteral("Petr Svoboda"));
+        CHECK(A::askArtistFolder(w, folders) == std::optional<std::string>("PetrSvoboda"));
+    }
+    SECTION("an item edited, not replaced: its mark is no part of the name") {
+        auto answer = apptest::answerInputDialog(QStringLiteral("Jan Novak (new folder)"));
+        CHECK(A::askArtistFolder(w, folders) == std::optional<std::string>("JanNovak"));
+    }
+    SECTION("cancelled: no folder, no import") {
+        auto answer = apptest::answerTitledDialog(MainWindow::tr("Artist Folder"),
+                                                  [](QDialog* d) { d->reject(); });
+        CHECK_FALSE(A::askArtistFolder(w, folders));
+    }
 }

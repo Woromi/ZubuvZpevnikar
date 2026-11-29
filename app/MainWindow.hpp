@@ -22,6 +22,7 @@
 #include <vector>
 #include <zub/core/scoreregion.hpp>
 #include <zub/core/songedit.hpp>
+#include <zub/core/songimport.hpp>
 #include <zub/core/songtidy.hpp>
 
 class QAction;
@@ -130,6 +131,11 @@ private:
     void importSong() { importSongFor(std::nullopt); }
     // Import… of a Home wish: the dialog names the wish; the first save of the song fulfils it.
     void importSongFor(const std::optional<HomeWish>& wish);
+    // Which folder a song credited to several artists goes in (zub::songimport::artistFolders,
+    // the likeliest first, preselected). The list can be typed over, for a folder none of them
+    // is, named the way the converter names one. nullopt when the user cancels.
+    static std::optional<std::string>
+    askArtistFolder(QWidget* parent, const std::vector<zub::songimport::ArtistFolder>& folders);
     // After the first save of a new song (`path`): its pending wish is fulfilled, then Add to
     // Songbooks asks (not while the app is closing).
     void onFirstSave(const std::filesystem::path& path, const std::filesystem::path& root);

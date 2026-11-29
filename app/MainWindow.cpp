@@ -2567,6 +2567,32 @@ std::filesystem::path MainWindow::findConverter() const {
     return {};
 }
 
+std::optional<std::string>
+MainWindow::askArtistFolder(QWidget* parent,
+                            const std::vector<zub::songimport::ArtistFolder>& folders) {
+    // The converter names the folder after the whole credit, which the songbook never does.
+    // Filing into an existing folder is the usual case, so only a folder to be made is marked.
+    QStringList items;
+    for (const auto& choice : folders) {
+        const QString folder = toQString(choice.folder);
+        items << (choice.exists ? folder : tr("%1 (new folder)").arg(folder));
+    }
+    bool ok = false;
+    const QString answer =
+        QInputDialog::getItem(parent, tr("Artist Folder"),
+                              tr("Which artist folder does the song go in?"), items, 0, true, &ok);
+    if (!ok)
+        return std::nullopt;
+    if (const auto at = items.indexOf(answer); at >= 0)
+        return folders[static_cast<std::size_t>(at)].folder;
+    // An item edited rather than replaced keeps its mark, which is no part of the name.
+    const QString typedName = answer.section(QStringLiteral(" ("), 0, 0).trimmed();
+    auto typed = zub::songimport::fileNameOf(toStdString(typedName));
+    if (typed.empty())
+        return folders.front().folder;
+    return typed;
+}
+
 void MainWindow::importSongFor(const std::optional<HomeWish>& wish) {
     if (songbookRoot_.empty()) {
         QMessageBox::information(this, tr("Import Song"), tr("Open a song library first."));
@@ -2581,9 +2607,23 @@ void MainWindow::importSongFor(const std::optional<HomeWish>& wish) {
     const zub::songimport::Imported& imported = dialog.imported();
     const bool tidy = dialog.tidy();
 
-    const auto dest = zub::songimport::destination(songbookRoot_, imported.inputName);
+    // A song of several artists goes in one artist's folder, or a duo's: asked, not the
+    // converter's folder named after the whole credit.
+    std::string inputName = imported.inputName;
+    if (const auto meta = zub::parseSong(imported.content)) {
+        const auto folders = zub::songimport::artistFolders(songbookRoot_, meta->value("by"));
+        const auto slash = inputName.find('/');
+        if (!folders.empty() && slash != std::string::npos) {
+            const auto folder = askArtistFolder(this, folders);
+            if (!folder)
+                return;
+            inputName = *folder + inputName.substr(slash);
+        }
+    }
+
+    const auto dest = zub::songimport::destination(songbookRoot_, inputName);
     std::filesystem::path target = dest.path;
-    if (const auto existing = zub::songimport::existingSong(songbookRoot_, imported.inputName)) {
+    if (const auto existing = zub::songimport::existingSong(songbookRoot_, inputName)) {
         QMessageBox box(QMessageBox::Question, tr("Song already exists"),
                         tr("The song library already has %1.")
                             .arg(toQString(existing->lexically_relative(songbookRoot_))),
@@ -2625,7 +2665,7 @@ void MainWindow::importSongFor(const std::optional<HomeWish>& wish) {
         notes << toQString(warning);
     const QString message =
         notes.isEmpty()
-            ? tr("Imported %1. Check it, then save with Ctrl+S.").arg(toQString(imported.inputName))
+            ? tr("Imported %1. Check it, then save with Ctrl+S.").arg(toQString(dest.inputName))
             : notes.join(QStringLiteral(" "));
     statusBar()->showMessage(message, 10000);
     // A separate step on the new editor, so Ctrl+Z shows the raw draft; its message keeps the

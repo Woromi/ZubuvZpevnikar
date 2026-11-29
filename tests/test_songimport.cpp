@@ -283,6 +283,56 @@ TEST_CASE("destination", "[songimport]") {
     }
 }
 
+TEST_CASE("creditedArtists splits a credit at its commas", "[songimport]") {
+    using V = std::vector<std::string>;
+    CHECK(si::creditedArtists("Jan Novák, Petr\\ Svoboda") == V{"Jan Novák", "Petr Svoboda"});
+    CHECK(si::creditedArtists(" Jediná kapela ") == V{"Jediná kapela"});
+    // A comma in braces is text, not a separator, and so is `\,` (a thin space); empty
+    // parts go.
+    CHECK(si::creditedArtists("{Hop, Hej}, Jan Novák,") == V{"Hop, Hej", "Jan Novák"});
+    CHECK(si::creditedArtists("A\\, B") == V{"A B"});
+    CHECK(si::creditedArtists("").empty());
+}
+
+TEST_CASE("artistFolders offers one artist's folder or the duo's", "[songimport]") {
+    TempDir temp;
+    const auto chords = temp.path / "songs" / "chords";
+    fs::create_directories(chords);
+    const auto folders = [&](std::string_view by) {
+        std::vector<std::string> names;
+        for (const auto& choice : si::artistFolders(temp.path, by))
+            names.push_back(choice.folder + (choice.exists ? " (exists)" : ""));
+        return names;
+    };
+    using V = std::vector<std::string>;
+
+    SECTION("one artist: nothing to ask") {
+        CHECK(folders("Jan Novák").empty());
+        CHECK(folders("").empty());
+    }
+    SECTION("new artists: the first's first, the duo's last, never the whole credit") {
+        CHECK(folders("Jan Novák, Petr Svoboda") ==
+              V{"JanNovak", "PetrSvoboda", "NovakSvoboda"});
+        const auto choices = si::artistFolders(temp.path, "Jan Novák, Petr Svoboda");
+        CHECK(choices[0].who == "Jan Novák");
+        CHECK(choices[2].who == "Jan Novák, Petr Svoboda");
+    }
+    SECTION("an artist with a folder comes first, in its spelling") {
+        fs::create_directories(chords / "PETRSVOBODA");
+        CHECK(folders("Jan Novák, Petr Svoboda") ==
+              V{"PETRSVOBODA (exists)", "JanNovak", "NovakSvoboda"});
+    }
+    SECTION("a duo with a folder of its own comes before either artist") {
+        fs::create_directories(chords / "NovakSvoboda");
+        fs::create_directories(chords / "JanNovak");
+        CHECK(folders("Jan Novák, Petr Svoboda") ==
+              V{"NovakSvoboda (exists)", "JanNovak (exists)", "PetrSvoboda"});
+    }
+    SECTION("a band of one word: its name is its surname") {
+        CHECK(folders("Jan Novák, Kapela") == V{"JanNovak", "Kapela", "NovakKapela"});
+    }
+}
+
 TEST_CASE("existingSong", "[songimport]") {
     SECTION("case-insensitive match") {
         const auto found = si::existingSong(songbook, "abba/ourlastsummer");

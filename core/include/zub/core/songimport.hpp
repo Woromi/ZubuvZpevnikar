@@ -70,6 +70,30 @@ struct Destination {
 Destination destination(const std::filesystem::path& songbookRoot, std::string_view inputName,
                         std::string_view collection = "chords");
 
+// A folder a song credited to several artists may go in. The songbook keeps such a song in one
+// artist's folder, the main artist's ("NickCave/" for by={Nick Cave, Kylie Minogue}, not always the
+// first: "AgFlek/" for by={Vlasta Redl, AG\ Flek}), or in the folder a duo has of its own, the
+// surnames together ("SuchySlitr/" for by={Jiří Suchý, Jiří Šlitr}); never in one named after the
+// whole credit, which is the folder chords_converter writes.
+struct ArtistFolder {
+    std::string folder; // as it is spelled on disk when it exists, else fileNameOf
+    std::string who;    // the artist, or the credit ("Jiří Suchý, Jiří Šlitr") for the duo's
+    bool exists = false;
+};
+
+// The artists a by={...} value credits: split at its commas outside braces (the converter and
+// the songbook list artists with commas alone), each turned to display text ("AG\ Flek" ->
+// "AG Flek") and trimmed. Empty parts are left out.
+std::vector<std::string> creditedArtists(std::string_view by);
+
+// The folders of <collection> a song credited as by={...} may go in, the likeliest first: a
+// duo's folder that exists, then the artists' folders that exist, then the others in the order
+// of the credit (the first artist's first), the duo's last. Empty when the credit names fewer
+// than two artists: there is nothing to choose.
+std::vector<ArtistFolder> artistFolders(const std::filesystem::path& songbookRoot,
+                                        std::string_view by,
+                                        std::string_view collection = "chords");
+
 // An existing song file with the same Artist/Title in any collection (zub::collections: a book's
 // \input finds one name only), compared case-insensitively (ASCII), e.g. "AcDc/HighwayToHell"
 // finds songs/chords/ACDC/HighwayToHell.tex.

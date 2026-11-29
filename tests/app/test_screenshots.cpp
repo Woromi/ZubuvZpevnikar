@@ -183,6 +183,17 @@ TEST_CASE("Screenshots of the screens", "[.screens]") {
         save(&dialog, QStringLiteral("12-add-to-songbooks"));
     }
 
+    // Import's question for a song of several artists (a modal dialog: grabbed, then accepted).
+    {
+        auto dialog = apptest::answerTitledDialog(MainWindow::tr("Artist Folder"), [](QDialog* d) {
+            save(d, QStringLiteral("12-import-artist-folder"));
+            d->accept();
+        });
+        (void)A::askArtistFolder(w, {{"NovakSvoboda", "Jan Novák, Petr Svoboda", true},
+                                     {"JanNovak", "Jan Novák", true},
+                                     {"PetrSvoboda", "Petr Svoboda", false}});
+    }
+
     // Songbooks.
     A::showView(w, V::Songbooks);
     SongbooksPage* page = A::songbooksPage(w);

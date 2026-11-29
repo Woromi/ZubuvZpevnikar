@@ -1637,6 +1637,14 @@ git by je spustil při commitu, pullu, nebo i jen při čtení stavu knihovny. D
         <translation>Položku v nabídce aplikací %1 nelze změnit.</translation>
     </message>
     <message>
+        <source>%1 (new folder)</source>
+        <translation>%1 (nová složka)</translation>
+    </message>
+    <message>
+        <source>Which artist folder does the song go in?</source>
+        <translation>Do které složky interpreta píseň patří?</translation>
+    </message>
+    <message>
         <source>Open a song library first.</source>
         <translation>Nejdřív otevřete knihovnu písní.</translation>
     </message>
@@ -1857,6 +1865,10 @@ Balíček zpěvníku: %3</translation>
 %1</source>
         <translation>git init selhal:
 %1</translation>
+    </message>
+    <message>
+        <source>Artist Folder</source>
+        <translation>Složka interpreta</translation>
     </message>
     <message>
         <source>Import Song</source>
