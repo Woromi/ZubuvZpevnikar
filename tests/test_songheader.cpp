@@ -105,6 +105,15 @@ TEST_CASE("a written option takes the place of its commented-out placeholder", "
           song("\\beginsong{T}[\n    by={X},\n    foo={1},\n    pap={a5},\n    chr={x},\n]\n"));
     CHECK(setOption(other, "src", "{u}") ==
           song("\\beginsong{T}[\n    by={X},\n    src={u},\n    foo={1},\n    chr={x},\n]\n"));
+    // str goes last, after chr (the converter's order since f8de58f): pap and key go before it.
+    const auto strummed =
+        song("\\beginsong{T}[\n    by={X},\n    chr={x},\n    str={\\strum{}{D-DU}},\n]\n");
+    CHECK(setPap(strummed, "a5") ==
+          song("\\beginsong{T}[\n    by={X},\n    pap={a5},\n    chr={x},\n    str={\\strum{}{D-DU}},"
+               "\n]\n"));
+    CHECK(setOption(strummed, "key", "{G}") ==
+          song("\\beginsong{T}[\n    by={X},\n    key={G},\n    chr={x},\n    str={\\strum{}{D-DU}},"
+               "\n]\n"));
     // A last option without its comma gets one.
     const auto noComma = song("\\beginsong{T}[\n    by={X}\n    % key={}\n]\n");
     CHECK(setOption(noComma, "key", "{G}") ==

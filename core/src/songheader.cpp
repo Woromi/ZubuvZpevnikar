@@ -150,9 +150,11 @@ namespace {
 // The order of the header's options, as the converter writes them and its tidy sorts them
 // (`prelude_rank` in chords_converter/src/tex/mod.rs): the keys velkyzpevnik prints in the order
 // it prints them, then the ones that print nothing. A key it does not name ranks at the empty
-// entry (just before pap), chr after pap. An option is added at its place in it.
+// entry (just before pap), then chr and str after pap (they run over several lines; str last,
+// as the box prints the strumming patterns under the chord diagrams: converter f8de58f). An
+// option is added at its place in it.
 constexpr std::string_view optionOrder[] = {"by",  "ori",  "tun", "tem", "met", "cap", "lang",
-                                            "key", "tags", "src", "",    "pap", "chr"};
+                                            "key", "tags", "src", "",    "pap", "chr", "str"};
 
 std::size_t orderOf(std::string_view name) {
     const auto it = std::ranges::find(optionOrder, name);
