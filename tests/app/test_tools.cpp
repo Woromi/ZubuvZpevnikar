@@ -3,12 +3,12 @@
 // Run: build/debug/tests/app/zub_app_tests "[.tools]"   (each case skips what it cannot find)
 #include "ActivityBar.hpp"
 #include "AppTestAccess.hpp"
-#include "SongListPage.hpp"
 #include "ConverterRunner.hpp"
 #include "PreviewRunner.hpp"
 #include "ScorePreviewPane.hpp"
 #include "ShrinkDialog.hpp"
 #include "SongFilterProxy.hpp"
+#include "SongListPage.hpp"
 #include "SongTableModel.hpp"
 #include "Support.hpp"
 #include "midi_events.hpp"
@@ -134,10 +134,12 @@ TEST_CASE("Preview: a song with strumming patterns builds without a question",
     apptest::Fixture fixture;
     const auto song = fixture / "songs/chords/Test/Strum.tex";
     std::filesystem::create_directories(song.parent_path());
-    // The package's \strum (49edacc): a str block in the header and a note in the body.
+    // The package's \strum (49edacc): a str block in the header and a note in the body; a
+    // switch (35a6a1c) before the first part.
     apptest::writeFile(song, "\\beginsong{Strum}[\n    by={Test},\n    met={4/4},\n"
                              "    str={\n        \\strum{Verse}{D-DU-UDU},\n"
                              "        \\strum[16]{}{D-DUD-DU-UD--UDU}\n    },\n]\n"
+                             "\\strummingoffonsmallpage\n"
                              "\\beginverse\n    \\[G]One \\[C]line\n"
                              "    \\strum{Bridge}{D-D-}\n\\endverse\n\\endsong\n");
     MainWindow w;
@@ -288,15 +290,16 @@ TEST_CASE("Make Smaller, Make It Fit: one undo step, a last resort asked for",
     ed = A::editor(w);
     const std::string tightBefore = ed->content();
     QString question;
-    apptest::Responder box([](QWidget* top) {
-                               auto* m = qobject_cast<QMessageBox*>(top);
-                               return m && m->text().contains(QStringLiteral("last resort"));
-                           },
-                           [&](QWidget* top) {
-                               auto* m = static_cast<QMessageBox*>(top);
-                               question = m->text();
-                               m->button(QMessageBox::Cancel)->click();
-                           });
+    apptest::Responder box(
+        [](QWidget* top) {
+            auto* m = qobject_cast<QMessageBox*>(top);
+            return m && m->text().contains(QStringLiteral("last resort"));
+        },
+        [&](QWidget* top) {
+            auto* m = static_cast<QMessageBox*>(top);
+            question = m->text();
+            m->button(QMessageBox::Cancel)->click();
+        });
     auto dialog = untilItFits();
     smaller->trigger();
     REQUIRE(apptest::waitUntil(
@@ -694,7 +697,8 @@ TEST_CASE("Playback: the preview boxes the notes, chord names and lyrics soundin
     // The hidden melody is a sound of its own: with the default Voice instrument the playback score
     // plays it in a voice (a Note), silent it is a Devnull (a Melody sound).
     CHECK(std::ranges::any_of(now, [&](const auto& sound) {
-        return (sound.kind == Kind::Melody || sound.kind == Kind::Note) && text.substr(sound.range.begin, 4) == "c''4";
+        return (sound.kind == Kind::Melody || sound.kind == Kind::Note) &&
+               text.substr(sound.range.begin, 4) == "c''4";
     }));
 
     // Play and let the preview follow: each of the three has a link in the preview and is boxed.

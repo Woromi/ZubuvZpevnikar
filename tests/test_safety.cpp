@@ -79,6 +79,8 @@ TEST_CASE("harmless text is not reported", "[safety]") {
     CHECK(scan("str={\n    \\strum[16]{}{D-DUD-DU-UD--UDU},\n}").empty());
     CHECK(scan("\\strum{Sloka a refrén}{D-DU-UDU}").empty());
     CHECK(scan("\\strum{\\directlua{x}}{D}") == Constructs{"\\directlua"});
+    CHECK(scan("\\strummingoffonsmallpage\n\\beginverse \\strummingon \\strummingoff "
+               "\\strummingononsmallpage").empty());
 }
 
 namespace {

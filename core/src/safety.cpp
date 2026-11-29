@@ -287,6 +287,10 @@ constexpr std::array kKnown = std::to_array<std::string_view>({
     "stitlefont",
     "strophe",
     "strum", // a strumming pattern; its note value and strokes reach Lua detokenized and escaped
+    "strummingoff", // the strumming switches (package 35a6a1c): they only set a flag
+    "strummingoffonsmallpage",
+    "strummingon",
+    "strummingononsmallpage",
     "t",
     "texorpdfstring",
     "textnote",
