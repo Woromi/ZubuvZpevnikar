@@ -209,6 +209,7 @@ constexpr std::array kKnown = std::to_array<std::string_view>({
     "partiallisttrue",
     "placenote",
     "placeversenum",
+    "plus", // a "+" line under a repeated chorus (package b592e71): song text, checked as such
     "preferflats", // the songs package: one song spelled with flats / sharps
     "prefersharps",
     "printchord",

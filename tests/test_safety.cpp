@@ -79,6 +79,9 @@ TEST_CASE("harmless text is not reported", "[safety]") {
     CHECK(scan("str={\n    \\strum[16]{}{D-DUD-DU-UD--UDU},\n}").empty());
     CHECK(scan("\\strum{Sloka a refrén}{D-DU-UDU}").empty());
     CHECK(scan("\\strum{\\directlua{x}}{D}") == Constructs{"\\directlua"});
+    // \plus (package b592e71): its line is song text, a command inside is still checked.
+    CHECK(scan("\\insertchorus\n\\plus{\\[C]fold another \\[G]one}").empty());
+    CHECK(scan("\\insertchorus\\plus{\\directlua{x}}") == Constructs{"\\directlua"});
     CHECK(scan("\\strummingoffonsmallpage\n\\beginverse \\strummingon \\strummingoff "
                "\\strummingononsmallpage").empty());
 }

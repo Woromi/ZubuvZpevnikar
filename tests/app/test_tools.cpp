@@ -144,7 +144,10 @@ TEST_CASE("Preview: a song with strumming patterns builds without a question",
                              "        \\strum[16]{}{D-DUD-DU-UD--UDU}\n    },\n]\n"
                              "\\strummingoffonsmallpage\n"
                              "\\beginverse\n    \\[G]One \\[C]line\n"
-                             "    \\strum{Bridge}{D-D-}\n\\endverse\n\\endsong\n");
+                             "    \\strum{Bridge}{D-D-}\n\\endverse\n"
+                             // A chorus sung again with one more line (package b592e71).
+                             "\\beginchorus\n    \\[C]Sing it\n\\endchorus\n"
+                             "\\insertchorus\n\\plus{\\[C]once \\[G]more}\n\\endsong\n");
     MainWindow w;
     w.resize(1200, 800);
     w.show();
