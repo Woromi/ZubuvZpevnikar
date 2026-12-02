@@ -225,9 +225,16 @@ TEST_CASE("createSongbookRepo makes an empty songbook in a new or empty folder",
     const fs::path root = base / "Mine";
     REQUIRE(zub::createSongbookRepo(root));
     CHECK(zub::validateSongbookRepo(root));
-    CHECK(fs::is_regular_file(root / "songs/chords/.gitkeep"));
-    CHECK(fs::is_regular_file(root / "songbooks/.gitkeep"));
-    CHECK(zub::readTextFile(root / ".gitignore")->starts_with("build/\n"));
+    // Without git: none of git's files.
+    CHECK_FALSE(fs::exists(root / "songs/chords/.gitkeep"));
+    CHECK_FALSE(fs::exists(root / "songbooks/.gitkeep"));
+    CHECK_FALSE(fs::exists(root / ".gitignore"));
+    CHECK(fs::is_regular_file(root / "README.md"));
+    // Kept with git: its .gitignore, still no .gitkeep.
+    const fs::path withGit = base / "WithGit";
+    REQUIRE(zub::createSongbookRepo(withGit, true));
+    CHECK_FALSE(fs::exists(withGit / "songs/chords/.gitkeep"));
+    CHECK(zub::readTextFile(withGit / ".gitignore")->starts_with("build/\n"));
     CHECK(zub::collections(root) == std::vector<std::string>{"chords"});
     const auto library = zub::scanLibrary(root);
     REQUIRE(library);
@@ -240,7 +247,7 @@ TEST_CASE("createSongbookRepo makes an empty songbook in a new or empty folder",
     fs::create_directory(base / "Empty");
     CHECK(zub::createSongbookRepo(base / "Empty"));
     // Clean up exactly what was made (no recursive delete of a computed path).
-    for (const fs::path& r : {root, base / "Empty"}) {
+    for (const fs::path& r : {root, withGit, base / "Empty"}) {
         for (const char* f : {"songs/chords/.gitkeep", "songbooks/.gitkeep", "README.md", ".gitignore"})
             fs::remove(r / f);
         for (const char* d : {"songs/chords", "songs", "songbooks", ""})

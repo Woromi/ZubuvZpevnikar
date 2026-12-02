@@ -194,7 +194,8 @@ void LibraryDialog::start() {
 }
 
 void LibraryDialog::createLibrary(const QString& target) {
-    if (auto made = zub::createSongbookRepo(toPath(target)); !made) {
+    const bool withGit = useGit_->isChecked() && !git().isEmpty();
+    if (auto made = zub::createSongbookRepo(toPath(target), withGit); !made) {
         status_->setText(tr("The song library could not be created: %1")
                              .arg(toQString(made.error())));
         return;

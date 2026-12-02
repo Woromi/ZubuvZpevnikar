@@ -369,6 +369,11 @@ std::vector<std::string> texinputsShadows(const std::filesystem::path& repoRoot,
         const fs::path dir = repoRoot / "songs" / fromUtf8(collection);
         for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             std::error_code statusError;
+            // .gitkeep keeps an empty folder in git (New Song Library writes one): no build or
+            // package ever asks TeX for a file of that name.
+            if (it->path().filename() == ".gitkeep" && it->is_regular_file(statusError) &&
+                !it->is_symlink(statusError))
+                continue;
             if (!it->is_directory(statusError) || it->is_symlink(statusError))
                 report(it->path(), "a file in a song folder that a build could load by its name");
         }

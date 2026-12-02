@@ -265,7 +265,9 @@ TEST_CASE("Home: without a songbook the welcome panel shows; a new song library 
     library->click();
     REQUIRE(dialog.fired());
     CHECK(std::filesystem::is_directory(toPath(folder) / "songs/chords"));
-    CHECK(std::filesystem::exists(toPath(folder) / ".gitignore"));
+    // Made without git (none on the tests' PATH): none of git's files.
+    CHECK_FALSE(std::filesystem::exists(toPath(folder) / ".gitignore"));
+    CHECK_FALSE(std::filesystem::exists(toPath(folder) / "songs/chords/.gitkeep"));
     CHECK(!std::filesystem::exists(toPath(folder) / ".git"));
     CHECK(A::songbookRoot(w) == toPath(folder));
     CHECK(!page->showsWelcome());

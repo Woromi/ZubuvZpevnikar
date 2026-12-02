@@ -73,7 +73,7 @@ std::expected<void, std::string> validateSongbookRepo(const fs::path& root) {
     return {};
 }
 
-std::expected<void, std::string> createSongbookRepo(const fs::path& root) {
+std::expected<void, std::string> createSongbookRepo(const fs::path& root, bool forGit) {
     std::error_code ec;
     if (fs::exists(root, ec)) {
         if (!fs::is_directory(root, ec))
@@ -86,16 +86,18 @@ std::expected<void, std::string> createSongbookRepo(const fs::path& root) {
         if (ec)
             return std::unexpected("cannot create " + utf8(dir) + ": " + ec.message());
     }
-    const std::pair<fs::path, std::string_view> files[] = {
-        {root / songsSubdir / chordsCollection / ".gitkeep", ""},
-        {root / "songbooks" / ".gitkeep", ""},
+    std::vector<std::pair<fs::path, std::string_view>> files = {
         {root / "README.md",
          "# Songbook\n\nSongs in `songs/chords/<Artist>/<Title>.tex`, songbooks in "
          "`songbooks/`. Made with Zpěvníkář (ZubuvZpevnikar); the LaTeX package that builds them "
          "is zubuvzpevnik.\n"},
-        {root / ".gitignore", "build/\n*.aux\n*.log\n*.out\n*.toc\n*.sbx\n*.sxd\n*.sxc\n"
-                              "tmp-ly/\n"},
     };
+    // A library kept with git gets its .gitignore (the build's files); nothing else of git's (no
+    // .gitkeep: an empty folder needs no keeping).
+    if (forGit) {
+        files.push_back({root / ".gitignore",
+                         "build/\n*.aux\n*.log\n*.out\n*.toc\n*.sbx\n*.sxd\n*.sxc\ntmp-ly/\n"});
+    }
     for (const auto& [path, text] : files)
         if (auto written = writeTextFileAtomic(path, text); !written)
             return std::unexpected(written.error());

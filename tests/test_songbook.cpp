@@ -409,6 +409,7 @@ TEST_CASE("texinputsShadows: files a build could load by name from the library",
     write(bookDir / "akordy.tex");
     write(bookDir / "build.sh");
     write(bookDir / "cover.pdf");
+    write(root / "songs/chords/.gitkeep"); // what New Song Library writes, for git
     CHECK(texinputsShadows(root, bookDir).empty());
 
     write(root / "songs/chords/hyperref.cfg");     // any file at a collection's top
@@ -429,6 +430,17 @@ TEST_CASE("texinputsShadows: files a build could load by name from the library",
               "songs/tinwhistle/notes.txt: a file in a song folder that a build could load by its name"});
     // The preview has no book folder on TEXINPUTS.
     CHECK(texinputsShadows(root).size() == 4);
+    fs::remove_all(root);
+}
+
+TEST_CASE("texinputsShadows: a new, empty song library builds without a question",
+          "[songbook][safety]") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / ("zub-newlib-" + zubtest::uniqueSuffix());
+    fs::remove_all(root);
+    REQUIRE(zub::createSongbookRepo(root));
+    CHECK(zub::songbook::texinputsShadows(root, root / "songbooks").empty());
+    CHECK(zub::songbook::texinputsShadows(root).empty());
     fs::remove_all(root);
 }
 
