@@ -99,6 +99,26 @@ inline constexpr int bendVersion = 1;
 // unchanged. Error for anything that is no readable SMF (or has SMPTE time).
 std::expected<std::string, std::string> smoothBends(std::string_view midi);
 
+// ---- 12-string guitar ----
+// General MIDI has no 12-string guitar. Its staff plays this marker program in the playback score
+// (General MIDI's guitar fret noise, which no instrument of the playback uses), and
+// twelveStrings makes it one: the steel guitar with every note doubled by a partner on a channel
+// of its own, as the 12-string's courses double their strings.
+inline constexpr int markerTwelveString = 120;
+// Raise when twelveStrings changes the sound (part of the WAV cache key).
+inline constexpr int twelveStringVersion = 1;
+
+// Rewrites the Standard MIDI File `midi`: on every channel that plays markerTwelveString, the
+// program becomes the steel guitar (programSteelGuitar), and each note gets a partner on a free
+// channel (not 9, the drums): an octave higher up to B3 (MIDI 59: the lower four courses of a
+// 12-string are octave pairs; LilyPond's MIDI has no strings, so the pitch decides), the same
+// pitch above it (the upper two courses are unison pairs), 12 ms later and a quarter softer.
+// The partner channel gets the steel guitar too and every control change, program change and
+// pitch bend of its channel (bends and slides bend both), and both get chorus (controller 93).
+// Without a free channel the notes stay single. A file without the marker comes back
+// unchanged. Error for anything that is no readable SMF (or has SMPTE time).
+std::expected<std::string, std::string> twelveStrings(std::string_view midi);
+
 // ---- Time ----
 // The tempo changes of a Standard MIDI File, to turn LilyPond's moments (whole notes from the
 // start of the music) into seconds of the audio FluidSynth renders from it.

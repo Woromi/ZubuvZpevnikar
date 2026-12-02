@@ -1,5 +1,6 @@
 #include "midi_events.hpp"
 
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -344,4 +345,56 @@ TEST_CASE("smoothBends: a chord before a slide-in gets its time back, every note
     for (const auto& e : track)
         if (e.status == 0x90 && e.d2 == 0 && (e.d1 == 53 || e.d1 == 57))
             CHECK(e.tick == 384);
+}
+
+TEST_CASE("twelveStrings: a 12-string guitar from the steel guitar and doubled notes", "[midi]") {
+    using zub::midi::markerTwelveString;
+    // One low note (D3: an octave partner) of the marked program.
+    const std::string low = zub::midi::noteFile(markerTwelveString, 50, 500);
+    const auto twelve = zub::midi::twelveStrings(low);
+    REQUIRE(twelve);
+    const auto tracks = testmidi::parse(*twelve);
+    std::vector<testmidi::Ev> all;
+    for (const auto& track : tracks)
+        all.insert(all.end(), track.begin(), track.end());
+    // No fret noise left: the steel guitar on both channels, with chorus.
+    for (const auto& e : all)
+        if (e.status == 0xC0)
+            CHECK(e.d1 == zub::midi::programSteelGuitar);
+    std::vector<testmidi::Ev> ons;
+    for (const auto& e : all)
+        if (e.noteOn())
+            ons.push_back(e);
+    REQUIRE(ons.size() == 2);
+    CHECK(ons[0].channel == 0);
+    CHECK(ons[0].d1 == 50);
+    CHECK(ons[1].channel != 0);
+    CHECK(ons[1].channel != 9);
+    CHECK(ons[1].d1 == 62);                // the octave partner
+    CHECK(ons[1].tick > ons[0].tick);      // a little later
+    CHECK(ons[1].d2 < ons[0].d2);          // and softer
+    const auto chorus = std::ranges::count_if(
+        all, [](const testmidi::Ev& e) { return e.status == 0xB0 && e.d1 == 93; });
+    CHECK(chorus == 2);
+    // Every note ends, the partner too.
+    CHECK(std::ranges::count_if(all, [](const testmidi::Ev& e) { return e.noteOff(); }) == 2);
+
+    // A high note (E4) has a unison partner.
+    const auto high = zub::midi::twelveStrings(zub::midi::noteFile(markerTwelveString, 64, 500));
+    REQUIRE(high);
+    std::vector<int> pitches;
+    for (const auto& track : testmidi::parse(*high))
+        for (const auto& e : track)
+            if (e.noteOn())
+                pitches.push_back(e.d1);
+    CHECK(pitches == std::vector<int>{64, 64});
+
+    // Without the marker: unchanged, byte for byte.
+    const std::string steel = zub::midi::noteFile(zub::midi::programSteelGuitar, 50, 500);
+    CHECK(zub::midi::twelveStrings(steel) == steel);
+    CHECK_FALSE(zub::midi::twelveStrings("not midi"));
+    // The 12-string is an instrument of the menu, played as the marker.
+    const auto* instrument = zub::midi::findInstrument("twelve");
+    REQUIRE(instrument);
+    CHECK(instrument->program == markerTwelveString);
 }

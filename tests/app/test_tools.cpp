@@ -619,6 +619,27 @@ TEST_CASE("Playback: every instrument has its own cached WAV, the amp does not c
         ampData = f.readAll();
     }
     const QFileInfo steel = render("steel");
+    const QByteArray steelData = [&] {
+        QFile f(steel.absoluteFilePath());
+        REQUIRE(f.open(QIODevice::ReadOnly));
+        return f.readAll();
+    }();
+    // The 12-string: the steel guitar with doubled notes, a sound of its own (never fret noise).
+    const QFileInfo twelve = render("twelve");
+    CHECK(twelve.fileName() != steel.fileName());
+    {
+        QFile b(twelve.absoluteFilePath());
+        REQUIRE(b.open(QIODevice::ReadOnly));
+        const QByteArray twelveData = b.readAll();
+        CHECK(steelData != twelveData);
+        int loud = 0;
+        for (qsizetype i = 44; i + 1 < twelveData.size(); i += 2) {
+            const auto sample = static_cast<qint16>(
+                static_cast<quint8>(twelveData[i]) | (static_cast<quint8>(twelveData[i + 1]) << 8));
+            loud += std::abs(sample) > 1000 ? 1 : 0;
+        }
+        CHECK(loud > 1000); // it sounds
+    }
     CHECK(clean.fileName() != amp.fileName());
     CHECK(clean.fileName() != steel.fileName());
     CHECK(amp.fileName() != steel.fileName());

@@ -808,6 +808,7 @@ QString instrumentText(const QString& id) {
     static const QHash<QString, QString> texts = {
         {QStringLiteral("nylon"), ScorePreviewPane::tr("Classical guitar (nylon)")},
         {QStringLiteral("steel"), ScorePreviewPane::tr("Acoustic guitar (steel)")},
+        {QStringLiteral("twelve"), ScorePreviewPane::tr("12-string guitar")},
         {QStringLiteral("jazz"), ScorePreviewPane::tr("Jazz guitar")},
         {QStringLiteral("clean"), ScorePreviewPane::tr("Electric guitar (clean)")},
         {QStringLiteral("amp"), ScorePreviewPane::tr("Distorted electric guitar")},
@@ -911,10 +912,15 @@ public:
 private:
     void updateSave() {
         const QString id = choice();
-        const bool saveable = id != QStringLiteral("auto") && id != QStringLiteral("silent");
+        // General MIDI has no 12-string guitar: nothing honest to write into the file.
+        const bool saveable = id != QStringLiteral("auto") && id != QStringLiteral("silent") &&
+                              id != QStringLiteral("twelve");
         save_->setEnabled(saveable);
         save_->setToolTip(
-            id == QStringLiteral("amp")
+            id == QStringLiteral("twelve")
+                ? tr("General MIDI has no 12-string guitar, so there is no name to write into the "
+                     "score file: the choice lasts while the app is open.")
+            : id == QStringLiteral("amp")
                 ? tr("Write the distorted guitar into the score file as \\set "
                      "Staff.midiInstrument = \"distorted guitar\" (General MIDI's; this app plays "
                      "it with its own amp sound). One undo step; save the file as usual.")

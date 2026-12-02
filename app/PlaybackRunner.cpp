@@ -138,7 +138,8 @@ void PlaybackRunner::start(PlaybackRequest request) {
     // The amp staves are mixed in: another sound for the same main MIDI file.
     const bool mixAmp = !current_.ampMidiFile.empty();
     // The bends and slides are part of what is played: their version is part of the key too.
-    const std::string bends = "bend" + std::to_string(zub::midi::bendVersion);
+    const std::string bends = "bend" + std::to_string(zub::midi::bendVersion) + "-twelve" +
+                              std::to_string(zub::midi::twelveStringVersion);
     std::vector<std::string_view> parts{rawMidi, soundfont, bends};
     if (!effect.empty())
         parts.push_back(effect);
@@ -170,7 +171,13 @@ void PlaybackRunner::start(PlaybackRequest request) {
     // original is played.
     const auto smoothed = [this](const std::filesystem::path& file, const std::string& raw,
                                  const std::string& name) {
-        if (const auto smooth = zub::midi::smoothBends(raw); smooth && *smooth != raw) {
+        // Then the 12-string staves (the marker program) become one: after the bends, which
+        // the doubled notes follow.
+        auto smooth = zub::midi::smoothBends(raw);
+        if (smooth)
+            if (auto twelve = zub::midi::twelveStrings(*smooth))
+                smooth = std::move(*twelve);
+        if (smooth && *smooth != raw) {
             const fs::path smoothFile = current_.cacheDir / (name + ".mid");
             QFile out(toQString(smoothFile));
             if (out.open(QIODevice::WriteOnly | QIODevice::Truncate) &&

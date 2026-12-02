@@ -461,17 +461,28 @@ bool processTrack(std::vector<Event>& events, Tick ticksPerStep) {
 
 } // namespace
 
-std::expected<std::string, std::string> smoothBends(std::string_view midi) {
+namespace {
+
+// A Standard MIDI File as smoothBends and twelveStrings rewrite it.
+struct Smf {
+    std::string header; // "MThd", its length and its body, as read
+    std::uint32_t division = 0;
+    std::uint32_t microsPerQuarter = 500000; // the first tempo of any track
+    std::vector<Chunk> chunks;
+    std::vector<std::vector<Event>> tracks; // the MTrk chunks', in order
+};
+
+std::expected<Smf, std::string> readSmf(std::string_view midi) {
     if (midi.size() < 14 || midi.substr(0, 4) != "MThd" || readBe(midi, 4, 4) < 6)
         return std::unexpected("not a Standard MIDI File");
+    Smf smf;
     const std::size_t headerLength = readBe(midi, 4, 4);
-    const std::uint32_t division = readBe(midi, 12, 2);
-    if (division == 0 || (division & 0x8000u))
+    smf.division = readBe(midi, 12, 2);
+    if (smf.division == 0 || (smf.division & 0x8000u))
         return std::unexpected("unsupported MIDI time division");
     if (8 + headerLength > midi.size())
         return std::unexpected("truncated MIDI header");
-
-    std::vector<Chunk> chunks;
+    smf.header = std::string(midi.substr(0, 8 + headerLength));
     std::size_t at = 8 + headerLength;
     while (at < midi.size()) {
         if (at + 8 > midi.size())
@@ -479,15 +490,12 @@ std::expected<std::string, std::string> smoothBends(std::string_view midi) {
         const std::size_t length = readBe(midi, at + 4, 4);
         if (at + 8 + length > midi.size())
             return std::unexpected("truncated MIDI chunk");
-        chunks.push_back(
+        smf.chunks.push_back(
             {std::string(midi.substr(at, 4)), std::string(midi.substr(at + 8, length))});
         at += 8 + length;
     }
-
-    std::vector<std::vector<Event>> tracks;
-    std::uint32_t microsPerQuarter = 500000;
     bool tempoSeen = false;
-    for (const Chunk& chunk : chunks) {
+    for (const Chunk& chunk : smf.chunks) {
         if (chunk.type != "MTrk")
             continue;
         auto track = parseTrack(chunk.body);
@@ -495,37 +503,141 @@ std::expected<std::string, std::string> smoothBends(std::string_view midi) {
             return std::unexpected(track.error());
         for (const Event& e : *track)
             if (!tempoSeen && e.metaType == 0x51 && e.metaText.size() == 3) {
-                microsPerQuarter = readBe(e.metaText, 0, 3);
+                smf.microsPerQuarter = readBe(e.metaText, 0, 3);
                 tempoSeen = true;
             }
-        tracks.push_back(std::move(*track));
+        smf.tracks.push_back(std::move(*track));
     }
-    // One bend step is about 10 ms.
-    const double ticksPer10ms = 10000.0 / std::max<std::uint32_t>(microsPerQuarter, 1) * division;
-    const Tick ticksPerStep = std::max<Tick>(1, std::llround(ticksPer10ms));
+    return smf;
+}
 
-    bool changed = false;
-    for (const auto& track : tracks)
-        changed = changed || std::ranges::any_of(track, [](const Event& e) { return e.folded; });
-    for (auto& track : tracks)
-        changed = processTrack(track, ticksPerStep) || changed;
-    if (!changed)
-        return std::string(midi);
-
-    std::string out(midi.substr(0, 8 + headerLength));
+std::string writeSmf(Smf& smf) {
+    std::string out = smf.header;
     std::size_t trackNumber = 0;
-    for (const Chunk& chunk : chunks) {
+    for (const Chunk& chunk : smf.chunks) {
         out += chunk.type;
         if (chunk.type != "MTrk") {
             appendBe(out, static_cast<std::uint32_t>(chunk.body.size()), 4);
             out += chunk.body;
             continue;
         }
-        const std::string body = serializeTrack(tracks[trackNumber++]);
+        const std::string body = serializeTrack(smf.tracks[trackNumber++]);
         appendBe(out, static_cast<std::uint32_t>(body.size()), 4);
         out += body;
     }
     return out;
+}
+
+Event channelEvent(Tick tick, int band, long order, int status, int channel, int data1,
+                   int data2) {
+    Event e;
+    e.tick = tick;
+    e.band = band;
+    e.order = order;
+    e.status = status;
+    e.channel = channel;
+    e.data1 = data1;
+    e.data2 = data2;
+    e.bytes.push_back(static_cast<char>(status | channel));
+    e.bytes.push_back(static_cast<char>(data1));
+    if (status != 0xC0 && status != 0xD0)
+        e.bytes.push_back(static_cast<char>(data2));
+    return e;
+}
+
+} // namespace
+
+std::expected<std::string, std::string> twelveStrings(std::string_view midi) {
+    auto smf = readSmf(midi);
+    if (!smf)
+        return std::unexpected(smf.error());
+    std::set<int> marked;
+    std::set<int> used;
+    for (const auto& track : smf->tracks)
+        for (const Event& e : track) {
+            if (e.status == 0)
+                continue;
+            used.insert(e.channel);
+            if (e.status == 0xC0 && e.data1 == markerTwelveString)
+                marked.insert(e.channel);
+        }
+    if (marked.empty())
+        return std::string(midi);
+    std::map<int, int> partner;
+    for (const int channel : marked) {
+        for (int free = 0; free < 16; ++free) {
+            if (free != 9 && !used.contains(free)) {
+                partner[channel] = free;
+                used.insert(free);
+                break;
+            }
+        }
+    }
+    constexpr int chorus = 70; // controller 93: the chorus send of both channels
+    const Tick delay = std::max<Tick>(
+        1, std::llround(12000.0 / std::max<std::uint32_t>(smf->microsPerQuarter, 1) *
+                        smf->division));
+    std::set<int> setUp;
+    for (auto& track : smf->tracks) {
+        std::vector<Event> added;
+        for (Event& e : track) {
+            if (e.status == 0 || !marked.contains(e.channel))
+                continue;
+            if (e.status == 0xC0 && e.data1 == markerTwelveString) {
+                e.data1 = programSteelGuitar;
+                e.bytes[1] = static_cast<char>(programSteelGuitar);
+            }
+            const auto found = partner.find(e.channel);
+            if (!setUp.contains(e.channel)) { // once, at the start, in the channel's track
+                setUp.insert(e.channel);
+                added.push_back(channelEvent(0, 0, -2, 0xB0, e.channel, 93, chorus));
+                if (found != partner.end()) {
+                    added.push_back(
+                        channelEvent(0, 0, -2, 0xC0, found->second, programSteelGuitar, 0));
+                    added.push_back(channelEvent(0, 0, -1, 0xB0, found->second, 93, chorus));
+                }
+            }
+            if (found == partner.end())
+                continue;
+            const int twin = found->second;
+            if (isNoteOn(e) || isNoteOff(e)) {
+                const int pitch = e.data1 <= 59 ? e.data1 + 12 : e.data1;
+                if (pitch > 127)
+                    continue;
+                if (isNoteOn(e))
+                    added.push_back(channelEvent(e.tick + delay, e.band, e.order + 1, 0x90, twin,
+                                                 pitch, std::max(1, e.data2 * 3 / 4)));
+                else
+                    added.push_back(channelEvent(e.tick + delay, e.band, e.order + 1, 0x80, twin,
+                                                 pitch, 0));
+            } else if (e.status == 0xB0 || e.status == 0xC0 || e.status == 0xE0) {
+                // Bends, slides, volume, the program: the partner follows its string.
+                added.push_back(
+                    channelEvent(e.tick, e.band, e.order + 1, e.status, twin, e.data1, e.data2));
+            }
+        }
+        track.insert(track.end(), added.begin(), added.end());
+    }
+    return writeSmf(*smf);
+}
+
+std::expected<std::string, std::string> smoothBends(std::string_view midi) {
+    auto smf = readSmf(midi);
+    if (!smf)
+        return std::unexpected(smf.error());
+    // One bend step is about 10 ms.
+    const double ticksPer10ms =
+        10000.0 / std::max<std::uint32_t>(smf->microsPerQuarter, 1) * smf->division;
+    const Tick ticksPerStep = std::max<Tick>(1, std::llround(ticksPer10ms));
+
+    bool changed = false;
+    for (const auto& track : smf->tracks)
+        changed = changed || std::ranges::any_of(track, [](const Event& e) { return e.folded; });
+    for (auto& track : smf->tracks)
+        changed = processTrack(track, ticksPerStep) || changed;
+    if (!changed)
+        return std::string(midi);
+    return writeSmf(*smf);
 }
 
 std::expected<TempoMap, std::string> tempoMap(std::string_view midi) {

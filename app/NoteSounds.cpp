@@ -137,7 +137,11 @@ void NoteSounds::renderNext() {
     midi.replace_extension(".mid");
     {
         std::ofstream out(midi, std::ios::binary);
-        out << zub::midi::noteFile(note.program, note.pitch, 1000);
+        // A 12-string's note (the marker program) with its course partner, as in playback.
+        std::string file = zub::midi::noteFile(note.program, note.pitch, 1000);
+        if (auto twelve = zub::midi::twelveStrings(file))
+            file = std::move(*twelve);
+        out << file;
     }
     const auto command = zub::midi::renderCommand(toStdString(tools_.fluidsynth),
                                                   tools_.soundfont, midi, temp);

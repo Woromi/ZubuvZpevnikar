@@ -2387,6 +2387,10 @@ Balíček zpěvníku: %3</translation>
         <translation>Zkreslená elektrická kytara</translation>
     </message>
     <message>
+        <source>12-string guitar</source>
+        <translation>Dvanáctistrunná kytara</translation>
+    </message>
+    <message>
         <source>Harmonica</source>
         <translation>Foukací harmonika</translation>
     </message>
@@ -4985,6 +4989,10 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
     <message>
         <source>Save to file</source>
         <translation>Uložit do souboru</translation>
+    </message>
+    <message>
+        <source>General MIDI has no 12-string guitar, so there is no name to write into the score file: the choice lasts while the app is open.</source>
+        <translation>General MIDI nemá dvanáctistrunnou kytaru, takže do souboru s notami není co zapsat: volba platí, dokud je aplikace otevřená.</translation>
     </message>
     <message>
         <source>Write the distorted guitar into the score file as \set Staff.midiInstrument = &quot;distorted guitar&quot; (General MIDI&apos;s; this app plays it with its own amp sound). One undo step; save the file as usual.</source>

@@ -160,6 +160,8 @@ const std::vector<Instrument>& instruments() {
     static const std::vector<Instrument> all = {
         {"nylon", 24, "acoustic guitar (nylon)", false},
         {"steel", programSteelGuitar, "acoustic guitar (steel)", false},
+        // No General MIDI instrument: the marker, which twelveStrings turns into one.
+        {"twelve", markerTwelveString, "guitar fret noise", false},
         {"jazz", 26, "electric guitar (jazz)", false},
         {"clean", 27, "electric guitar (clean)", false},
         {"amp", 27, "electric guitar (clean)", true},
