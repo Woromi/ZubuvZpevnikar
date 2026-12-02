@@ -35,6 +35,7 @@
 #include <fstream>
 #include <set>
 #include <sstream>
+#include <zub/core/midi.hpp>
 #include <zub/core/songheader.hpp>
 
 using apptest::has;
@@ -591,6 +592,31 @@ TEST_CASE("Playback: instruments per staff, saved into the file, one-staff toolb
     for (auto& t : A::scoreTabs(s.window))
         if (t.editor)
             t.editor->textEdit()->document()->setModified(false);
+}
+
+TEST_CASE("Playback: the 12-string guitar saved into the file and read back",
+          "[.tools][app][playback]") {
+    PlayableScore s("Cz");
+    auto& tab = A::scoreTabs(s.window)[0];
+    auto* combo = s.pane->findChild<QComboBox*>("scoreInstrument");
+    auto* save = s.pane->findChild<QPushButton*>("scoreInstrumentSave");
+    REQUIRE(combo != nullptr);
+    REQUIRE(save != nullptr);
+    combo->setCurrentIndex(combo->findData("twelve"));
+    REQUIRE(save->isEnabled());
+    QTest::mouseClick(save, Qt::LeftButton);
+    // The steel guitar for LilyPond and other programs, the comment for this app.
+    CHECK(tab.editor->textEdit()->toPlainText().contains(
+        "\\set Staff.midiInstrument = \"acoustic guitar (steel)\" % 12-string guitar"));
+    CHECK(apptest::waitUntil(
+        [&] { return A::staves(*s.pane)[0].fileInstrument == QStringLiteral("12-string guitar"); },
+        20000));
+    CHECK(s.pane->staffChoices().value(0) == "auto");
+    // Left on Automatic, it plays the 12-string: the marker program in the playback MIDI.
+    REQUIRE(s.waitPlay());
+    const auto played = programs(A::scoreMidi(s.window));
+    REQUIRE(!played.empty());
+    CHECK(played[0].count(zub::midi::markerTwelveString));
 }
 
 TEST_CASE("Playback: every instrument has its own cached WAV, the amp does not clip",

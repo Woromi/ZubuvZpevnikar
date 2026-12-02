@@ -1105,16 +1105,20 @@ void ScoreTabs::requestScorePreview(bool userAsked) {
     midi.instrument = zub::score::midiInstrument(request.content);
     {
         // A staff left on Automatic whose file sets the distorted guitar plays this app's amp
-        // sound (the file's name for it, zub::midi::ampFileName), like choosing it.
+        // sound (the file's name for it, zub::midi::ampFileName), like choosing it; one whose
+        // file marks the steel guitar as the 12-string (its comment) plays the 12-string.
         const auto fileStaves = zub::score::staves(request.content);
         const QStringList choices = scorePreview_->staffChoices();
         for (qsizetype i = 0; i < choices.size(); ++i) {
             const auto index = static_cast<std::size_t>(i);
             const bool fileAmp =
                 index < fileStaves.size() && fileStaves[index].instrument == zub::midi::ampFileName;
-            midi.staffInstruments.push_back(choices[i] == QStringLiteral("auto") && fileAmp
-                                                ? std::string("amp")
-                                                : toStdString(choices[i]));
+            const bool fileTwelve = index < fileStaves.size() && fileStaves[index].twelveString;
+            midi.staffInstruments.push_back(
+                choices[i] != QStringLiteral("auto") ? toStdString(choices[i])
+                : fileAmp                            ? std::string("amp")
+                : fileTwelve                         ? std::string("twelve")
+                                                     : std::string("auto"));
         }
     }
     midi.chordInstrument = toStdString(scorePreview_->chordChoice());
@@ -1145,7 +1149,8 @@ void ScoreTabs::showStaves(SongEditor* editor, const std::string& name) {
             info.label = tr("Staff %1 (tab)").arg(number);
         else
             info.label = tr("Staff %1").arg(number);
-        info.fileInstrument = toQString(staff.instrument);
+        info.fileInstrument =
+            staff.twelveString ? tr("12-string guitar") : toQString(staff.instrument);
         infos.append(info);
     }
     QStringList choices = staffChoices_[name];
@@ -1164,12 +1169,12 @@ void ScoreTabs::showStaves(SongEditor* editor, const std::string& name) {
 }
 
 // "Save to file" of a staff: writes the chosen General MIDI instrument into the score as one edit.
-void ScoreTabs::saveStaffInstrument(int staff, const QString& gmName) {
+void ScoreTabs::saveStaffInstrument(int staff, const QString& gmName, bool twelveString) {
     SongEditor* editor = currentEditor();
     if (!editor || onSongTab() || staff < 0)
         return;
     const auto change = zub::score::saveStaffInstrument(
-        editor->editorText(), static_cast<std::size_t>(staff), toStdString(gmName));
+        editor->editorText(), static_cast<std::size_t>(staff), toStdString(gmName), twelveString);
     if (!change || !editor->replaceScoreText(change->text)) {
         emit statusMessage(
             tr("The instrument cannot be written into this score (read-only, or the staff's music "
@@ -1592,7 +1597,9 @@ void ScoreTabs::soundFret(FretboardWidget* fretboard, int string, int fret) {
                     ? zub::midi::findInstrument(toStdString(choices[static_cast<qsizetype>(at)]))
                     : nullptr;
             if (!chosen)
-                chosen = zub::midi::findInstrumentByName(staves[at].instrument);
+                chosen = staves[at].twelveString
+                             ? zub::midi::findInstrument("twelve")
+                             : zub::midi::findInstrumentByName(staves[at].instrument);
             if (chosen) {
                 program = chosen->program;
                 amp = chosen->amp;

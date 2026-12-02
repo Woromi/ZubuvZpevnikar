@@ -123,7 +123,8 @@ signals:
     void tempoChanged();      // the playback speed combo changed: the MIDI file must be built again
     void instrumentChanged(); // ... and so did a staff's instrument choice
     // "Save to file" of a staff: the General MIDI name of its chosen instrument.
-    void saveInstrumentRequested(int staff, const QString& gmName);
+    // `twelveString`: the 12-string guitar, written as the steel guitar (`gmName`) with its comment.
+    void saveInstrumentRequested(int staff, const QString& gmName, bool twelveString);
     void playRequested(); // the Play button was pressed while idle
     void stopRequested(); // ... or Stop while preparing or playing
     // An error located in the score was double-clicked (1-based line and column).

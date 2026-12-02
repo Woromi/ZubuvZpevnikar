@@ -888,12 +888,16 @@ public:
         });
         connect(save_, &QPushButton::clicked, this, [this] {
             const auto* instrument = zub::midi::findInstrument(choice().toStdString());
-            // The amp sound is saved as General MIDI's distorted guitar (read back as amp).
-            const std::string_view name = instrument && instrument->amp ? zub::midi::ampFileName
-                                          : instrument ? std::string_view(instrument->name)
-                                                       : std::string_view();
+            // The amp sound is saved as General MIDI's distorted guitar (read back as amp), the
+            // 12-string as the steel guitar with its comment (read back as the 12-string).
+            const bool twelve = choice() == QStringLiteral("twelve");
+            const std::string_view name =
+                twelve ? std::string_view("acoustic guitar (steel)")
+                : instrument && instrument->amp ? zub::midi::ampFileName
+                : instrument                    ? std::string_view(instrument->name)
+                                                : std::string_view();
             if (!name.empty() && onSave)
-                onSave(QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())));
+                onSave(QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size())), twelve);
         });
         updateSave();
     }
@@ -907,19 +911,19 @@ public:
     }
 
     std::function<void()> onChanged;
-    std::function<void(const QString&)> onSave;
+    std::function<void(const QString&, bool twelveString)> onSave;
 
 private:
     void updateSave() {
         const QString id = choice();
-        // General MIDI has no 12-string guitar: nothing honest to write into the file.
-        const bool saveable = id != QStringLiteral("auto") && id != QStringLiteral("silent") &&
-                              id != QStringLiteral("twelve");
+        const bool saveable = id != QStringLiteral("auto") && id != QStringLiteral("silent");
         save_->setEnabled(saveable);
         save_->setToolTip(
             id == QStringLiteral("twelve")
-                ? tr("General MIDI has no 12-string guitar, so there is no name to write into the "
-                     "score file: the choice lasts while the app is open.")
+                ? tr("Write the 12-string guitar into the score file as the steel guitar with the "
+                     "comment \"% 12-string guitar\" (General MIDI has no 12-string: other "
+                     "programs play a steel guitar, this app the 12-string). One undo step; save "
+                     "the file as usual.")
             : id == QStringLiteral("amp")
                 ? tr("Write the distorted guitar into the score file as \\set "
                      "Staff.midiInstrument = \"distorted guitar\" (General MIDI's; this app plays "
@@ -962,8 +966,8 @@ void ScorePreviewPane::rebuildStaffRows() {
             markStaffChoicesFromRows();
             emit instrumentChanged();
         };
-        row->onSave = [this, i](const QString& gmName) {
-            emit saveInstrumentRequested(static_cast<int>(i), gmName);
+        row->onSave = [this, i](const QString& gmName, bool twelveString) {
+            emit saveInstrumentRequested(static_cast<int>(i), gmName, twelveString);
         };
         (single ? static_cast<QLayout*>(instrumentSlot_) : static_cast<QLayout*>(popupLayout_))
             ->addWidget(row);

@@ -2714,6 +2714,10 @@ Balíček zpěvníku: %3</translation>
         <translation>Osnova %1</translation>
     </message>
     <message>
+        <source>12-string guitar</source>
+        <translation>Dvanáctistrunná kytara</translation>
+    </message>
+    <message>
         <source>The instrument cannot be written into this score (read-only, or the staff&apos;s music is a bare variable).</source>
         <translation>Nástroj nelze do notové ukázky zapsat (je jen pro čtení, nebo je hudba osnovy jen proměnná).</translation>
     </message>
@@ -5010,8 +5014,8 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
         <translation>Uložit do souboru</translation>
     </message>
     <message>
-        <source>General MIDI has no 12-string guitar, so there is no name to write into the score file: the choice lasts while the app is open.</source>
-        <translation>General MIDI nemá dvanáctistrunnou kytaru, takže do souboru s notami není co zapsat: volba platí, dokud je aplikace otevřená.</translation>
+        <source>Write the 12-string guitar into the score file as the steel guitar with the comment &quot;% 12-string guitar&quot; (General MIDI has no 12-string: other programs play a steel guitar, this app the 12-string). One undo step; save the file as usual.</source>
+        <translation>Zapsat dvanáctistrunnou kytaru do souboru s notami jako ocelovou kytaru s komentářem „% 12-string guitar“ (General MIDI dvanáctistrunnou kytaru nemá: jiné programy zahrají ocelovou kytaru, tato aplikace dvanáctistrunnou). Jeden krok zpět; soubor uložte jako obvykle.</translation>
     </message>
     <message>
         <source>Write the distorted guitar into the score file as \set Staff.midiInstrument = &quot;distorted guitar&quot; (General MIDI&apos;s; this app plays it with its own amp sound). One undo step; save the file as usual.</source>

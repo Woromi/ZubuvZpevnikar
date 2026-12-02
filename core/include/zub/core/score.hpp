@@ -202,7 +202,13 @@ struct Staff {
     std::size_t withBegin = noPosition; // ... and of `midiInstrument = "..."` in the \with
     std::size_t withEnd = noPosition;
     std::size_t insertAt = noPosition; // right after the `{` (or `<<`) that opens the music
+    // The file's instrument is the steel guitar with twelveStringComment after it on its line:
+    // this app's 12-string guitar (General MIDI has none; other programs play the steel guitar).
+    bool twelveString = false;
 };
+
+// The comment that marks a saved 12-string guitar (saveStaffInstrument with `twelveString`).
+inline constexpr std::string_view twelveStringComment = "% 12-string guitar";
 
 // The staves of the first \score block of `text` in the order they are written, outside
 // comments, strings and Scheme (a staff inside another one is part of that one). A staff whose
@@ -215,9 +221,12 @@ std::vector<Staff> staves(std::string_view text);
 // (own line, indented like the next line, in the file's line ending; or inline when the brace has
 // code behind it). Everything else is byte-exact. The change's cursor is behind the name. Nullopt
 // when there is no such staff, `gmName` is not one of zub::midi::instruments() names, or the
-// staff's music is a bare variable.
+// staff's music is a bare variable. `twelveString`: the 12-string guitar, written as the steel
+// guitar (`gmName` must be its name) with twelveStringComment at the end of that line; saving
+// any other instrument takes such a comment away.
 std::optional<songedit::Change> saveStaffInstrument(std::string_view text, std::size_t staffIndex,
-                                                    std::string_view gmName);
+                                                    std::string_view gmName,
+                                                    bool twelveString = false);
 
 struct NewScore {
     std::string text;

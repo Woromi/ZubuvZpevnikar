@@ -171,7 +171,7 @@ private:
     void requestScorePreview(bool userAsked = false);
     void showScoreResult(const ScoreResult& result);
     void showStaves(SongEditor* editor, const std::string& name);
-    void saveStaffInstrument(int staff, const QString& gmName);
+    void saveStaffInstrument(int staff, const QString& gmName, bool twelveString);
 
     // Playback of the score preview (fluidsynth renders the build's MIDI file, Qt Multimedia plays
     // the WAV) and the sound of a clicked fret.

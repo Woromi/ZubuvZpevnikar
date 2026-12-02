@@ -625,3 +625,52 @@ TEST_CASE("the amp sound is saved as General MIDI's distorted guitar and read ba
     // The clean guitar is still the clean guitar.
     CHECK(zub::midi::findInstrumentByName("electric guitar (clean)")->id == "clean");
 }
+
+TEST_CASE("saveStaffInstrument: the 12-string guitar as the steel guitar with a comment",
+          "[score][staves]") {
+    const std::string steel = "acoustic guitar (steel)";
+    const std::string text = "\\score { \\new Staff {\n  \\clef treble\n  c4 }\n}\n";
+    const auto twelve = sc::saveStaffInstrument(text, 0, steel, true);
+    REQUIRE(twelve);
+    CHECK(twelve->text == "\\score { \\new Staff {\n"
+                          "  \\set Staff.midiInstrument = \"acoustic guitar (steel)\" "
+                          "% 12-string guitar\n"
+                          "  \\clef treble\n  c4 }\n}\n");
+    auto read = sc::staves(twelve->text);
+    REQUIRE(read.size() == 1);
+    CHECK(read[0].instrument == steel); // what LilyPond and other programs see
+    CHECK(read[0].twelveString);        // what this app plays
+    // Saved again as the 12-string: one comment, not two.
+    const auto again = sc::saveStaffInstrument(twelve->text, 0, steel, true);
+    REQUIRE(again);
+    CHECK(again->text == twelve->text);
+    // Another instrument (the plain steel guitar too) takes the comment away.
+    const auto plain = sc::saveStaffInstrument(twelve->text, 0, steel);
+    REQUIRE(plain);
+    CHECK(plain->text.find("12-string") == std::string::npos);
+    CHECK_FALSE(sc::staves(plain->text)[0].twelveString);
+    const auto banjo = sc::saveStaffInstrument(twelve->text, 0, "banjo");
+    REQUIRE(banjo);
+    CHECK(banjo->text.find("12-string") == std::string::npos);
+    // Only as the steel guitar.
+    CHECK_FALSE(sc::saveStaffInstrument(text, 0, "banjo", true));
+
+    // A \with on one line with the music: the comment at the very end of the line, hiding nothing.
+    const std::string with = "\\score { \\new TabStaff \\with { midiInstrument = \"flute\" } { c4 } }";
+    const auto fromWith = sc::saveStaffInstrument(with, 0, steel, true);
+    REQUIRE(fromWith);
+    CHECK(fromWith->text == "\\score { \\new TabStaff \\with { midiInstrument = \"acoustic guitar "
+                            "(steel)\" } { c4 } } % 12-string guitar");
+    CHECK(sc::staves(fromWith->text)[0].twelveString);
+    // A CRLF file: the comment before the CR.
+    const std::string crlf = "\\score { \\new Staff {\r\n  \\set Staff.midiInstrument = \"flute\"\r\n"
+                             "  c4 }\r\n}\r\n";
+    const auto fromCrlf = sc::saveStaffInstrument(crlf, 0, steel, true);
+    REQUIRE(fromCrlf);
+    CHECK(fromCrlf->text.find("\"acoustic guitar (steel)\" % 12-string guitar\r\n") !=
+          std::string::npos);
+    // The comment after another instrument is no 12-string.
+    CHECK_FALSE(sc::staves("\\score { \\new Staff { \\set Staff.midiInstrument = \"banjo\" "
+                           "% 12-string guitar\n c4 } }")[0]
+                    .twelveString);
+}

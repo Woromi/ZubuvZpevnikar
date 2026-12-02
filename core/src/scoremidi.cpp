@@ -784,12 +784,20 @@ std::vector<Staff> staves(std::string_view text) {
              {&staff.begin, &staff.end, &staff.headEnd, &staff.withOpen, &staff.withClose,
               &staff.setBegin, &staff.setEnd, &staff.withBegin, &staff.withEnd, &staff.insertAt})
             shift(*offset);
+        // The 12-string's mark: the comment after the steel guitar, on the same line (of the
+        // whole file: the line may end after the score's closing brace).
+        if (const std::size_t after = staff.setBegin != none ? staff.setEnd : staff.withEnd;
+            after != none && staff.instrument == "acoustic guitar (steel)") {
+            const std::size_t eol = std::min(text.find('\n', after), text.size());
+            staff.twelveString = text.substr(after, eol - after).find(twelveStringComment) != npos;
+        }
     }
     return found;
 }
 
-std::optional<songedit::Change> saveStaffInstrument(std::string_view text, std::size_t staffIndex,
-                                                    std::string_view gmName) {
+namespace {
+std::optional<songedit::Change> writeStaffInstrument(std::string_view text, std::size_t staffIndex,
+                                                     std::string_view gmName) {
     if (!midi::findInstrumentByName(gmName))
         return std::nullopt;
     const auto all = staves(text);
@@ -848,6 +856,41 @@ std::optional<songedit::Change> saveStaffInstrument(std::string_view text, std::
     out += replacement;
     out.append(text.substr(end));
     return songedit::Change{std::move(out), begin + replacement.size()};
+}
+
+} // namespace
+
+std::optional<songedit::Change> saveStaffInstrument(std::string_view text, std::size_t staffIndex,
+                                                    std::string_view gmName, bool twelveString) {
+    if (twelveString && gmName != "acoustic guitar (steel)")
+        return std::nullopt;
+    auto change = writeStaffInstrument(text, staffIndex, gmName);
+    if (!change)
+        return change;
+    // The instrument's line: its 12-string comment taken away, and written again for the
+    // 12-string, at the very end of the line (behind any code there, so it hides nothing).
+    const auto all = staves(change->text);
+    if (staffIndex >= all.size())
+        return change;
+    const Staff& staff = all[staffIndex];
+    const std::size_t after = staff.setBegin != none ? staff.setEnd : staff.withEnd;
+    if (after == none)
+        return change;
+    std::string& out = change->text;
+    std::size_t eol = std::min(out.find('\n', after), out.size());
+    if (eol > after && out[eol - 1] == '\r')
+        --eol; // a CRLF file: the comment goes before the CR
+    std::string line = out.substr(after, eol - after);
+    for (std::size_t at; (at = line.find(twelveStringComment)) != std::string::npos;) {
+        std::size_t from = at;
+        while (from > 0 && (line[from - 1] == ' ' || line[from - 1] == '\t'))
+            --from;
+        line.erase(from, at + twelveStringComment.size() - from);
+    }
+    if (twelveString)
+        line += " " + std::string(twelveStringComment);
+    out.replace(after, eol - after, line);
+    return change;
 }
 
 std::optional<std::string> midiScore(std::string_view text, const MidiOptions& options) {
