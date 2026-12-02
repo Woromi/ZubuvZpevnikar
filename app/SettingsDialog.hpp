@@ -20,6 +20,7 @@ class SettingsDialog : public QDialog {
 public:
     struct State {
         QString language;             // "" = system default, "cs", "en"
+        QString colorScheme;          // "" = as the system, "light", "dark" (appearance::key)
         QString soundfont;            // the one in use ("" = none found)
         bool soundfontChosen = false; // picked by the user
         QString package;              // the package in use ("" = none)
@@ -37,6 +38,7 @@ public:
     // What to store after OK: the language code; for the soundfont a path to remember, "" to
     // forget the choice (found automatically), or unchanged.
     QString language() const;
+    QString colorScheme() const;
     bool soundfontChanged() const { return soundfontChanged_; }
     QString soundfont() const { return soundfont_; } // "" = found automatically
     bool keepBuildFiles() const;
@@ -50,6 +52,7 @@ private:
 
     State state_;
     QComboBox* language_ = nullptr;
+    QComboBox* colorScheme_ = nullptr;
     QLineEdit* soundfontLine_ = nullptr;
     QPushButton* automatic_ = nullptr;
     QCheckBox* menuEntry_ = nullptr;

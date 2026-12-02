@@ -61,6 +61,7 @@ signals:
 
 protected:
     void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     enum class Stage { Identity, Fetch, FastForward, Commit, Push };
@@ -92,6 +93,7 @@ private:
     void finishAction(const QString& message);
     void showError(const QString& text, const QByteArray& details = {});
     void clearError();
+    void updateErrorShade(); // the error bar's colour for the palette
     void download();
     void setServer();
     bool busy() const;

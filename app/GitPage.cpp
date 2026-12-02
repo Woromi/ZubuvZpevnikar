@@ -142,11 +142,7 @@ GitPage::GitPage(Hooks hooks, QWidget* parent)
     errorBar_ = new QWidget(this);
     errorBar_->setObjectName(QStringLiteral("gitErrorBar"));
     errorBar_->setAutoFillBackground(true);
-    QPalette warn = errorBar_->palette();
-    warn.setColor(QPalette::Window, warn.color(QPalette::Window).lightness() > 128
-                                        ? QColor(255, 236, 214)
-                                        : QColor(90, 55, 30));
-    errorBar_->setPalette(warn);
+    updateErrorShade();
     errorText_ = new QLabel(errorBar_);
     errorText_->setObjectName(QStringLiteral("gitErrorText"));
     errorText_->setWordWrap(true);
@@ -1231,6 +1227,22 @@ void GitPage::showError(const QString& text, const QByteArray& details) {
     errorDetailsButton_->setVisible(!detailText.isEmpty());
     errorDetailsButton_->setChecked(false);
     errorBar_->show();
+}
+
+void GitPage::updateErrorShade() {
+    // A warm bar on a light palette, a dark brown one on a dark palette.
+    QPalette warn = QApplication::palette();
+    warn.setColor(QPalette::Window, warn.color(QPalette::Window).lightness() > 128
+                                        ? QColor(255, 236, 214)
+                                        : QColor(90, 55, 30));
+    errorBar_->setPalette(warn);
+}
+
+void GitPage::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::ApplicationPaletteChange ||
+        event->type() == QEvent::PaletteChange) // light or dark switched
+        updateErrorShade();
 }
 
 void GitPage::clearError() {

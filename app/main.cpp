@@ -1,3 +1,4 @@
+#include "Appearance.hpp"
 #include "DesktopIntegration.hpp"
 #include "MainWindow.hpp"
 
@@ -60,6 +61,7 @@ int main(int argc, char* argv[]) {
     QApplication::setDesktopFileName(QStringLiteral("zpevnikar"));
     QApplication::setApplicationVersion(QString::fromUtf8(QByteArrayView{version}));
     QApplication::setWindowIcon(appIcon());
+    appearance::setUp(); // light or dark (Settings), the bundled icons where the system has none
 
     // Before the command line: --help is in the UI's language too.
     QTranslator appTranslator;

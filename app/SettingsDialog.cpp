@@ -51,6 +51,15 @@ SettingsDialog::SettingsDialog(const State& state, QWidget* parent)
         tr("Applies when %1 is started again.").arg(QApplication::applicationDisplayName()), this);
     form->addRow(tr("&Language:"), row(this, {language_, languageNote}));
 
+    // Light or dark, at once (appearance::apply).
+    colorScheme_ = new QComboBox(this);
+    colorScheme_->setObjectName(QStringLiteral("settingsColorScheme"));
+    colorScheme_->addItem(tr("As the System", "appearance"), QString());
+    colorScheme_->addItem(tr("Light", "appearance"), QStringLiteral("light"));
+    colorScheme_->addItem(tr("Dark", "appearance"), QStringLiteral("dark"));
+    colorScheme_->setCurrentIndex(std::max(0, colorScheme_->findData(state.colorScheme)));
+    form->addRow(tr("&Appearance:"), row(this, {colorScheme_}));
+
     soundfontLine_ = pathLine(this);
     soundfontLine_->setObjectName(QStringLiteral("settingsSoundfont"));
     auto* chooseSoundfont = new QPushButton(tr("Choose…"), this);
@@ -152,6 +161,10 @@ SettingsDialog::SettingsDialog(const State& state, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(form);
     layout->addWidget(buttons);
+}
+
+QString SettingsDialog::colorScheme() const {
+    return colorScheme_->currentData().toString();
 }
 
 bool SettingsDialog::showGitPage() const {

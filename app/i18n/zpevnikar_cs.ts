@@ -2797,6 +2797,25 @@ Balíček zpěvníku: %3</translation>
         <translation>&amp;Jazyk:</translation>
     </message>
     <message>
+        <source>As the System</source>
+        <comment>appearance</comment>
+        <translation>Podle systému</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <comment>appearance</comment>
+        <translation>Světlý</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <comment>appearance</comment>
+        <translation>Tmavý</translation>
+    </message>
+    <message>
+        <source>&amp;Appearance:</source>
+        <translation>&amp;Vzhled:</translation>
+    </message>
+    <message>
         <source>Choose…</source>
         <translation>Vybrat…</translation>
     </message>

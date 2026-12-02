@@ -24,7 +24,11 @@ signals:
     void viewRequested(ActivityBar::View view);
     void settingsRequested();
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
+    void updateShade();
     QToolButton* addButton(View view, const QIcon& icon, const QString& toolTip);
 
     QButtonGroup* group_ = nullptr;

@@ -2,7 +2,9 @@
 
 #include "KeyTips.hpp"
 
+#include <QApplication>
 #include <QButtonGroup>
+#include <QEvent>
 #include <QIcon>
 #include <QStyle>
 #include <QToolButton>
@@ -20,10 +22,7 @@ QIcon icon(const QWidget* widget, const char* name, QStyle::StandardPixmap fallb
 ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent), group_(new QButtonGroup(this)) {
     setObjectName(QStringLiteral("activityBar"));
     setAutoFillBackground(true);
-    // A shade apart from the views, like a code editor's bar.
-    QPalette shade = palette();
-    shade.setColor(QPalette::Window, shade.color(QPalette::Window).darker(108));
-    setPalette(shade);
+    updateShade();
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(3, 6, 3, 6);
@@ -85,6 +84,26 @@ void ActivityBar::setSongEnabled(bool open) {
 
 void ActivityBar::setGitVisible(bool visible) {
     group_->button(static_cast<int>(View::Git))->setVisible(visible);
+}
+
+void ActivityBar::updateShade() {
+    // A shade apart from the views, like a code editor's bar: darker on a light palette, lighter
+    // on a dark one.
+    QPalette shade = QApplication::palette();
+    const QColor window = shade.color(QPalette::Window);
+    shade.setColor(QPalette::Window,
+                   window.lightness() < 128 ? window.lighter(125) : window.darker(108));
+    // Only when it differs: setPalette sends a PaletteChange of its own.
+    if (palette() != shade)
+        setPalette(shade);
+}
+
+void ActivityBar::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    // Light or dark switched: a widget with a palette of its own gets one or the other.
+    if (event->type() == QEvent::ApplicationPaletteChange ||
+        event->type() == QEvent::PaletteChange)
+        updateShade();
 }
 
 QToolButton* ActivityBar::button(View view) const {

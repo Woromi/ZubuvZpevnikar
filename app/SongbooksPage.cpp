@@ -1,5 +1,7 @@
 #include "SongbooksPage.hpp"
 
+#include "EditorTheme.hpp"
+
 #include "BookAdder.hpp"
 #include "BookOverview.hpp"
 #include "BookPreview.hpp"
@@ -248,12 +250,7 @@ SongbooksPage::SongbooksPage(SongTableModel* model, SongbookSorter* sorter,
     // The LaTeX tab: the whole book, highlighted as LaTeX, in the theme of the song editor.
     auto* highlighter = new KSyntaxHighlighting::SyntaxHighlighter(latex_->document());
     highlighter->setDefinition(repository.definitionForName(QStringLiteral("LaTeX")));
-    const auto theme = repository.themeForPalette(palette());
-    highlighter->setTheme(theme);
-    using Theme = KSyntaxHighlighting::Theme;
-    latex_->setLineNumberColors(QColor::fromRgba(theme.editorColor(Theme::IconBorder)),
-                                QColor::fromRgba(theme.editorColor(Theme::LineNumbers)),
-                                QColor::fromRgba(theme.editorColor(Theme::CurrentLineNumber)));
+    editortheme::follow(latex_, highlighter, repository); // light or dark, also when switched
 
     // The sorter is shared (Add to Songbooks… sorts with keys "add:N"): only this page's keys.
     connect(sorter_, &SongbookSorter::sorted, this,

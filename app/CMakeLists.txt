@@ -54,6 +54,10 @@ qt_add_library(zpevnikar_app STATIC
     GitPage.cpp
     PathLabel.hpp
     PathLabel.cpp
+    Appearance.hpp
+    Appearance.cpp
+    EditorTheme.hpp
+    EditorTheme.cpp
     SongbookCheck.hpp
     SongbookCheck.cpp
     PreviewPane.hpp
@@ -167,6 +171,17 @@ qt_add_translations(zpevnikar_app
     PLURALS_TS_FILE i18n/zpevnikar_en.ts
     LUPDATE_OPTIONS -no-obsolete -locations none
     RESOURCE_PREFIX /i18n
+)
+
+# The bundled Breeze icons (packaging/update-icons.sh), the icon theme where the system has none
+# (appearance::setUp): in the library, so the tests and screenshots have them too.
+file(GLOB_RECURSE zub_theme_files RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/icons/theme CONFIGURE_DEPENDS
+     ${CMAKE_CURRENT_SOURCE_DIR}/icons/theme/zpevnikar-*/*)
+list(TRANSFORM zub_theme_files PREPEND icons/theme/)
+qt_add_resources(zpevnikar_app icontheme
+    PREFIX /icontheme
+    BASE icons/theme
+    FILES ${zub_theme_files}
 )
 
 # Song syntax highlighting, found by KSyntaxHighlighting::Repository in this resource path.

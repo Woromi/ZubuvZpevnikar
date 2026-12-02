@@ -1,5 +1,7 @@
 #include "SongEditor.hpp"
 
+#include "EditorTheme.hpp"
+
 #include "CodeTextEdit.hpp"
 #include "EditorFont.hpp"
 #include "FindBar.hpp"
@@ -117,12 +119,7 @@ SongEditor::SongEditor(std::filesystem::path path, KSyntaxHighlighting::Reposito
             definition = repository.definitionForName(QStringLiteral("LaTeX"));
     }
     highlighter_->setDefinition(definition);
-    const auto theme = repository.themeForPalette(palette());
-    highlighter_->setTheme(theme);
-    using Theme = KSyntaxHighlighting::Theme;
-    codeEdit->setLineNumberColors(QColor::fromRgba(theme.editorColor(Theme::IconBorder)),
-                                  QColor::fromRgba(theme.editorColor(Theme::LineNumbers)),
-                                  QColor::fromRgba(theme.editorColor(Theme::CurrentLineNumber)));
+    editortheme::follow(codeEdit, highlighter_, repository); // light or dark, also when switched
 
     watcher_ = new QFileSystemWatcher(this);
     connect(watcher_, &QFileSystemWatcher::fileChanged, this, [this] { onFileChanged(); });

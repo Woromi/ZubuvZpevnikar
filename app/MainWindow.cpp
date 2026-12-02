@@ -23,6 +23,7 @@
 #include "GitProcess.hpp"
 #include "GitRunner.hpp"
 #include "GitTrust.hpp"
+#include "Appearance.hpp"
 #include "PathLabel.hpp"
 #include "PreviewRunner.hpp"
 #include "ScoreTabs.hpp"
@@ -2894,6 +2895,7 @@ void MainWindow::openSettings() {
     SettingsDialog::State state;
     QSettings settings;
     state.language = settings.value(languageKey).toString();
+    state.colorScheme = appearance::key(appearance::stored());
     const SoundTools tools = findSoundTools();
     state.soundfont = toQString(tools.soundfont);
     state.soundfontChosen = !settings.value(soundfontKey).toString().isEmpty() &&
@@ -2911,6 +2913,11 @@ void MainWindow::openSettings() {
     SettingsDialog dialog(state, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
+    if (dialog.colorScheme() != state.colorScheme) { // at once, no restart
+        const auto scheme = appearance::fromKey(dialog.colorScheme());
+        appearance::store(scheme);
+        appearance::apply(scheme);
+    }
     if (dialog.language() != state.language) {
         settings.setValue(languageKey, dialog.language());
         QMessageBox::information(this, tr("Language"),
