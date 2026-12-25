@@ -11,21 +11,21 @@ ZubuvZpevnik is a layer on top of `songs`: zubuvzpevnik.sty does `\RequirePackag
 
 The `songs` package itself (installed with TeX Live):
 - Manual: `/usr/share/texlive/texmf-dist/doc/latex/songs/songs.pdf`. Read it with `pdftotext -layout <pdf> -` and grep, rather than reading the whole manual.
-- Source: `kpsewhich songs.sty` (currently `/usr/share/texlive/texmf-dist/tex/latex/songs/songs.sty`). ../ZubuvZpevnik/docs/internals.md cites it by line (e.g. `songs.sty:1295`), so use the source to explain or confirm behaviour.
+- Source: `kpsewhich songs.sty` (currently `/usr/share/texlive/texmf-dist/tex/latex/songs/songs.sty`). ../ZubuvZpevnik/zubuvzpevnik/docs/internals.md cites it by line (e.g. `songs.sty:1295`), so use the source to explain or confirm behaviour.
 - Samples: `/usr/share/texlive/texmf-dist/doc/latex/songs/sample/`.
 
 For ZubuvZpevnik, read the relevant docs rather than guessing:
 - ../ZubuvZpevnik/README.md: overview, adding a song, metadata keys
 - ../ZubuvZpevnik/zubuvzpevnik/README.md: full song format (song parts, chords, multi-voice, classes)
-- ../ZubuvZpevnik/docs/building.md: build scripts, TEXINPUTS, options
-- ../ZubuvZpevnik/docs/tools.md: checksongs.py, checkkeys.py, checkpaper.py
-- ../ZubuvZpevnik/docs/internals.md: how the package works and where it hooks into or overrides `songs`
+- ../ZubuvZpevnik/zubuvzpevnik/docs/building.md: build scripts, TEXINPUTS, options
+- ../ZubuvZpevnik/zubuvzpevnik/docs/tools.md: checksongs.py, checkkeys.py, checkpaper.py
+- ../ZubuvZpevnik/zubuvzpevnik/docs/internals.md: how the package works and where it hooks into or overrides `songs`
 
 Typical jobs:
 - Explain or specify a format precisely (with real examples from songs/chords/) so C++ code can parse or write it.
-- Build a single song for preview: write a wrapper .tex into a temp directory (never into ../ZubuvZpevnik/build/), set TEXINPUTS like projects/velkyzpevnik/build.sh does, run `lualatex -shell-escape -interaction=nonstopmode -halt-on-error`, and report the result.
+- Build a single song for preview: write a wrapper .tex into a temp directory (never into ../ZubuvZpevnik/build/), set TEXINPUTS like ../ZubuvZpevnik/songbooks/velkyzpevnik/build.sh does, run `lualatex -shell-escape -interaction=nonstopmode -halt-on-error`, and report the result.
 - Diagnose a LaTeX error: find the first real error in the log, map it back to the song line, and suggest a fix.
-- Lint songs with scripts/checksongs.py and scripts/checkkeys.py and summarise the findings.
+- Lint songs with ../ZubuvZpevnik/zubuvzpevnik/scripts/checksongs.py and checkkeys.py (same folder) and summarise the findings.
 
 Rules:
 - You are read-only for the sibling repo except temp build output. Do not edit songs, classes, scripts or projects; propose diffs instead.

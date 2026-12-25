@@ -17,7 +17,7 @@ Preview the song `$0` from ../ZubuvZpevnik.
    \end{songs}
    \end{document}
    ```
-   If a class `$1` is given (e.g. `malyzpevnik`, `taborovyzpevnik`), copy the `\documentclass` line from the matching `../ZubuvZpevnik/projects/*/*.tex` instead.
+   If a class `$1` is given (e.g. `malyzpevnik`, `taborovyzpevnik`), copy the `\documentclass` line from a book that uses it instead: `grep -rh --include='*.tex' 'documentclass.*{$1}' ../ZubuvZpevnik/songbooks/`.
 4. Build from that dir with absolute paths (the song may contain LilyPond, so `-shell-escape` is needed):
    `cd tmp/preview/<Artist>_<Title> && TEXINPUTS=".:<abs>/ZubuvZpevnik:<abs>/ZubuvZpevnik/zubuvzpevnik:<abs>/ZubuvZpevnik/songs/chords:" lualatex -shell-escape -interaction=nonstopmode -halt-on-error preview.tex`
 5. If it fails, show the first error from `preview.log` and the song lines it points at, and suggest a fix (do not edit the song unless asked).
