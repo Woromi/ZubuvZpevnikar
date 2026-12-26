@@ -242,6 +242,66 @@ Použijte vestavěný.</translation>
     </message>
 </context>
 <context>
+    <name>DrumKitWidget</name>
+    <message>
+        <source>Kick</source>
+        <comment>bass drum</comment>
+        <translation>Velký buben</translation>
+    </message>
+    <message>
+        <source>Snare</source>
+        <translation>Malý buben</translation>
+    </message>
+    <message>
+        <source>Side stick</source>
+        <comment>a click on the snare&apos;s rim</comment>
+        <translation>Rána na ráfek</translation>
+    </message>
+    <message>
+        <source>High tom</source>
+        <translation>Vysoký tom</translation>
+    </message>
+    <message>
+        <source>Mid tom</source>
+        <translation>Střední tom</translation>
+    </message>
+    <message>
+        <source>Floor tom</source>
+        <translation>Kotel</translation>
+    </message>
+    <message>
+        <source>Hi-hat closed</source>
+        <translation>Hi-hat zavřená</translation>
+    </message>
+    <message>
+        <source>Hi-hat open</source>
+        <translation>Hi-hat otevřená</translation>
+    </message>
+    <message>
+        <source>Hi-hat pedal</source>
+        <translation>Hi-hat pedál</translation>
+    </message>
+    <message>
+        <source>Crash</source>
+        <comment>cymbal</comment>
+        <translation>Crash</translation>
+    </message>
+    <message>
+        <source>Ride</source>
+        <comment>cymbal</comment>
+        <translation>Ride</translation>
+    </message>
+    <message>
+        <source>Bell</source>
+        <comment>of the ride cymbal</comment>
+        <translation>Zvonek</translation>
+    </message>
+    <message>
+        <source>%1 (%2): click stages it, together with others as one chord; double-click inserts everything staged. Insert: %3, Clear: %4.</source>
+        <translation>%1 (%2): kliknutí ho připraví, více bubnů se vloží jako jeden akord; dvojklik vloží vše připravené. Vložit: %3, Vymazat: %4.</translation>
+    </message>
+</context>
+<context>
     <name>FindBar</name>
     <message>
         <source>Find and replace</source>
@@ -2280,16 +2340,28 @@ Balíček zpěvníku: %3</translation>
         <translation>Vymazat</translation>
     </message>
     <message>
-        <source>Replace the selected note or chord by the staged fretboard notes; its length and articulations stay%1. Double-clicking a fret stages it and replaces at once.</source>
-        <translation>Nahradí vybranou notu nebo akord připravenými notami z hmatníku; délka a artikulace zůstanou%1. Dvojklik na pražec ho připraví a nahradí hned.</translation>
+        <source>Instrument:</source>
+        <translation>Nástroj:</translation>
     </message>
     <message>
-        <source>Insert the staged fretboard notes at the cursor, as a note or a chord%1. Double-clicking a fret stages it and inserts at once.</source>
-        <translation>Vloží připravené noty z hmatníku na místo kurzoru jako notu nebo akord%1. Dvojklik na pražec ho připraví a vloží hned.</translation>
+        <source>Drums</source>
+        <translation>Bicí</translation>
     </message>
     <message>
-        <source>Remove the staged fretboard notes%1</source>
-        <translation>Odebrat připravené noty z hmatníku%1</translation>
+        <source>Automatic follows the staff at the cursor: the drum kit in a drum staff, else the fretboard in the staff&apos;s tuning. The others force one for this score.</source>
+        <translation>Automaticky se řídí osnovou u kurzoru: v osnově bicích bicí souprava, jinak hmatník v jejím ladění. Ostatní volby vynutí jeden nástroj pro tuto notovou ukázku.</translation>
+    </message>
+    <message>
+        <source>Replace the selected note or chord by the staged notes; its length and articulations stay%1. Double-clicking a fret or a drum stages it and replaces at once.</source>
+        <translation>Nahradí vybranou notu nebo akord připravenými notami; délka a artikulace zůstanou%1. Dvojklik na pražec nebo buben ho připraví a nahradí hned.</translation>
+    </message>
+    <message>
+        <source>Insert the staged notes at the cursor, as a note or a chord%1. Double-clicking a fret or a drum stages it and inserts at once.</source>
+        <translation>Vloží připravené noty na místo kurzoru jako notu nebo akord%1. Dvojklik na pražec nebo buben ho připraví a vloží hned.</translation>
+    </message>
+    <message>
+        <source>Remove the staged notes%1</source>
+        <translation>Odebrat připravené noty%1</translation>
     </message>
     <message>
         <source>Note length 1/%1 (%2)</source>
@@ -2304,10 +2376,6 @@ Balíček zpěvníku: %3</translation>
         <translation>Vložit pauzu zvolené délky (R)</translation>
     </message>
     <message>
-        <source>Tuning:</source>
-        <translation>Ladění:</translation>
-    </message>
-    <message>
         <source>Automatic</source>
         <translation>Automaticky</translation>
     </message>
@@ -2318,10 +2386,6 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Banjo (open G)</source>
         <translation>Banjo (open G)</translation>
-    </message>
-    <message>
-        <source>Automatic follows the staff at the cursor (its stringTunings); Guitar or Banjo force the fretboard&apos;s tuning for this score.</source>
-        <translation>Automaticky se řídí linkou u kurzoru (její stringTunings); Kytara nebo Banjo vynutí ladění hmatníku pro tuto partituru.</translation>
     </message>
     <message>
         <source>Replace</source>
@@ -2505,22 +2569,6 @@ Balíček zpěvníku: %3</translation>
         <translation>Zobrazí hmatník: kliky na pražce připraví noty (jednu na strunu), Vložit (%1) je zapíše jako notu nebo akord, Escape je zruší; dvojklik na pražec vloží hned</translation>
     </message>
     <message>
-        <source>Fretboard Sound</source>
-        <translation>Zvuk hmatníku</translation>
-    </message>
-    <message>
-        <source>Play the note when a fret is clicked</source>
-        <translation>Po kliknutí na pražec zahrát tón</translation>
-    </message>
-    <message>
-        <source>Fret clicks play their note.</source>
-        <translation>Kliknutí na pražec zahraje tón.</translation>
-    </message>
-    <message>
-        <source>Fret clicks are silent.</source>
-        <translation>Kliknutí na pražec je bez zvuku.</translation>
-    </message>
-    <message>
         <source>Tie</source>
         <translation>Ligatura</translation>
     </message>
@@ -2666,6 +2714,62 @@ Balíček zpěvníku: %3</translation>
         <translation>Sestavit notový náhled znovu</translation>
     </message>
     <message>
+        <source>Click Sound</source>
+        <translation>Zvuk kliknutí</translation>
+    </message>
+    <message>
+        <source>Play the note when a fret or a drum is clicked</source>
+        <translation>Po kliknutí na pražec nebo buben zahrát tón</translation>
+    </message>
+    <message>
+        <source>Clicks on frets and drums play their note.</source>
+        <translation>Kliknutí na pražec nebo buben zahraje tón.</translation>
+    </message>
+    <message>
+        <source>Clicks on frets and drums are silent.</source>
+        <translation>Kliknutí na pražec nebo buben je bez zvuku.</translation>
+    </message>
+    <message>
+        <source>Ghost Note</source>
+        <translation>Ghost nota</translation>
+    </message>
+    <message>
+        <source>Ghost notes: the selected snare and tom notes in brackets, played very softly; again removes them</source>
+        <translation>Ghost noty: vybrané noty malého bubnu a tomů v závorkách, hrají se velmi tiše; další kliknutí je zruší</translation>
+    </message>
+    <message>
+        <source>Flam</source>
+        <translation>Flam</translation>
+    </message>
+    <message>
+        <source>Flam: a small note right before the selected snare and tom notes; again removes it</source>
+        <translation>Flam: malá nota těsně před vybranými notami malého bubnu a tomů; další kliknutí ji zruší</translation>
+    </message>
+    <message>
+        <source>Split Voices</source>
+        <translation>Rozdělit hlasy</translation>
+    </message>
+    <message>
+        <source>Write the selected bars in two voices, stems up and stems down; the arrow chooses which drums go up</source>
+        <translation>Zapíše vybrané takty ve dvou hlasech, s nožičkami nahoru a dolů; šipkou se volí, které bubny jsou nahoře</translation>
+    </message>
+    <message>
+        <source>Hands Up, Feet Down</source>
+        <translation>Ruce nahoru, nohy dolů</translation>
+    </message>
+    <message>
+        <source>Cymbals Up, Snare and Kick Down</source>
+        <translation>Činely nahoru, malý a velký buben dolů</translation>
+    </message>
+    <message>
+        <source>Join Voices</source>
+        <translation>Spojit hlasy</translation>
+    </message>
+    <message>
+        <source>Write the selected bars in one voice again: every moment is one chord to edit</source>
+        <translation>Zapíše vybrané takty zase v jednom hlase: každý okamžik je jeden akord, který jde upravit</translation>
+    </message>
+    <message>
         <source>Width in song:</source>
         <translation>Šířka v písni:</translation>
     </message>
@@ -2690,8 +2794,28 @@ Balíček zpěvníku: %3</translation>
         <translation>%1 (chybí)</translation>
     </message>
     <message>
+        <source>The song has no \lilypondfile{%1} line: this score is not printed.</source>
+        <translation>Píseň nemá řádek \lilypondfile{%1}: tato notová ukázka se nevytiskne.</translation>
+    </message>
+    <message>
+        <source>Not in the song</source>
+        <translation>Není v písni</translation>
+    </message>
+    <message>
         <source>%1 changed on disk and was reloaded.</source>
         <translation>Soubor %1 se na disku změnil a byl znovu načten.</translation>
+    </message>
+    <message>
+        <source>Close this score: it is not saved yet, or the song does not use it</source>
+        <translation>Zavřít tuto notovou ukázku: ještě není uložená, nebo ji píseň nepoužívá</translation>
+    </message>
+    <message>
+        <source>Drum Kit</source>
+        <translation>Bicí souprava</translation>
+    </message>
+    <message>
+        <source>Show the drum kit: click drums to stage them, Insert (%1) writes them as a note or chord, Escape clears; double-click a drum inserts at once</source>
+        <translation>Zobrazit bicí soupravu: kliknutí na bubny je připraví, Vložit (%1) je zapíše jako notu nebo akord, Escape vymaže; dvojklik na buben vloží hned</translation>
     </message>
     <message>
         <source>The selected note cannot be replaced.</source>
@@ -2704,6 +2828,10 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Staff %1 (banjo tab)</source>
         <translation>Osnova %1 (banjová tabulatura)</translation>
+    </message>
+    <message>
+        <source>Staff %1 (drums)</source>
+        <translation>Osnova %1 (bicí)</translation>
     </message>
     <message>
         <source>Staff %1 (tab)</source>
@@ -2738,6 +2866,42 @@ Balíček zpěvníku: %3</translation>
         <translation>Takt %1 z %2</translation>
     </message>
     <message>
+        <source>Select a snare, a tom or a single drum note first.</source>
+        <translation>Nejdřív vyberte malý buben, tom nebo samostatnou notu bicích.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n passage(s) not joined: both voices must fill the same bars with plain drum notes.</source>
+        <translation>
+            <numerusform>%n úsek nespojen: oba hlasy musí vyplnit stejné takty běžnými notami bicích.</numerusform>
+            <numerusform>%n úseky nespojeny: oba hlasy musí vyplnit stejné takty běžnými notami bicích.</numerusform>
+            <numerusform>%n úseků nespojeno: oba hlasy musí vyplnit stejné takty běžnými notami bicích.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not tidied: the score could not be read. Do its { } and &lt;&lt; &gt;&gt; match?</source>
+        <translation>Neučesáno: notovou ukázku se nepodařilo přečíst. Mají { } a &lt;&lt; &gt;&gt; své protějšky?</translation>
+    </message>
+    <message>
+        <source>The score is tidy already.</source>
+        <translation>Notová ukázka už je učesaná.</translation>
+    </message>
+    <message>
+        <source>Tidied: only spaces and line breaks changed. Save to keep it.</source>
+        <translation>Učesáno: změnily se jen mezery a konce řádků. Uložením je zachováte.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n passage(s) not split: only whole bars of plain drum notes can be, without slurs or tuplets.</source>
+        <translation>
+            <numerusform>%n úsek nerozdělen: lze jen celé takty s běžnými notami bicích, bez obloučků a triol.</numerusform>
+            <numerusform>%n úseky nerozděleny: lze jen celé takty s běžnými notami bicích, bez obloučků a triol.</numerusform>
+            <numerusform>%n úseků nerozděleno: lze jen celé takty s běžnými notami bicích, bez obloučků a triol.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Nothing to split: the drums in each bar belong to one voice.</source>
+        <translation>Není co rozdělit: bubny v každém taktu patří do jednoho hlasu.</translation>
+    </message>
+    <message>
         <source>A chord is not closed (a &gt; is missing): nothing was deleted.</source>
         <translation>Akord není uzavřený (chybí &gt;): nic se nesmazalo.</translation>
     </message>
@@ -2758,8 +2922,20 @@ Balíček zpěvníku: %3</translation>
         <translation>Soubor ukázky se jmenuje jako soubor písně, za kterým následuje název části. Pro jedinou ukázku písně nechte prázdné.</translation>
     </message>
     <message>
+        <source>Guitar (tablature)</source>
+        <translation>Kytara (tabulatura)</translation>
+    </message>
+    <message>
+        <source>Drums</source>
+        <translation>Bicí</translation>
+    </message>
+    <message>
         <source>Part name:</source>
         <translation>Název části:</translation>
+    </message>
+    <message>
+        <source>Instrument:</source>
+        <translation>Nástroj:</translation>
     </message>
     <message>
         <source>Use only letters, digits and spaces.</source>
@@ -2948,12 +3124,12 @@ Balíček zpěvníku: %3</translation>
         <translation>Přidat kurzor nad / pod</translation>
     </message>
     <message>
-        <source>Note length (6 is a sixteenth; on the score or the fretboard)</source>
-        <translation>Délka noty (6 je šestnáctinová; v notách nebo na hmatníku)</translation>
-    </message>
-    <message>
         <source>Clear Staged Notes</source>
         <translation>Vymazat připravené noty</translation>
+    </message>
+    <message>
+        <source>Double-click a fret or a drum</source>
+        <translation>Dvojklik na pražec nebo buben</translation>
     </message>
     <message>
         <source>the mouse&apos;s back button</source>
@@ -2980,6 +3156,10 @@ Balíček zpěvníku: %3</translation>
         <translation>Karta not</translation>
     </message>
     <message>
+        <source>Note length (6 is a sixteenth; on the score, the fretboard or the drum kit)</source>
+        <translation>Délka noty (6 je šestnáctinová; v notách, na hmatníku nebo na bicí soupravě)</translation>
+    </message>
+    <message>
         <source>Dotted note</source>
         <translation>Nota s tečkou</translation>
     </message>
@@ -2990,10 +3170,6 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Pick and insert a note at once</source>
         <translation>Vybrat a hned vložit notu</translation>
-    </message>
-    <message>
-        <source>Double-click a fret</source>
-        <translation>Dvojklik na pražec</translation>
     </message>
     <message>
         <source>Move between notes, select</source>
@@ -3262,10 +3438,6 @@ Balíček zpěvníku: %3</translation>
         <translation>Učesat</translation>
     </message>
     <message>
-        <source>Tidy the song with chords_converter: repeated choruses, chord positions (one undo step)</source>
-        <translation>Učesat píseň pomocí chords_converter: opakované refrény, pozice akordů (jeden krok zpět)</translation>
-    </message>
-    <message>
         <source>Make Smaller</source>
         <translation>Zmenšit</translation>
     </message>
@@ -3324,6 +3496,10 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Tidy needs chords_converter, which was not found: it is built with the app (ZUB_BUILD_CONVERTER).</source>
         <translation>Učesání potřebuje chords_converter, který nebyl nalezen: sestavuje se s aplikací (ZUB_BUILD_CONVERTER).</translation>
+    </message>
+    <message>
+        <source>Tidy the song with chords_converter: repeated choruses, chord positions. On a score&apos;s tab: its indentation and spaces, each bar of drums on its own line (one undo step)</source>
+        <translation>Učesat píseň pomocí chords_converter: opakované refrény, pozice akordů. Na záložce notové ukázky: její odsazení a mezery, každý takt bicích na vlastním řádku (jeden krok Zpět)</translation>
     </message>
     <message>
         <source>Make Smaller…</source>
@@ -4988,6 +5164,14 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
     <message>
         <source>The melody makes no sound</source>
         <translation>Melodie nezní</translation>
+    </message>
+    <message>
+        <source>A drum staff always plays the drum kit</source>
+        <translation>Osnova bicích vždy hraje bicí soupravu</translation>
+    </message>
+    <message>
+        <source>Drum kit</source>
+        <translation>Bicí souprava</translation>
     </message>
     <message>
         <source>Automatic</source>

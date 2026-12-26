@@ -104,12 +104,13 @@ struct Replacement {
 };
 
 // Replaces the notes of the event that spans exactly [eventBegin, eventEnd) of the score text (see
-// positionsOfEvent) by `token`: a note `fis'\1` or a chord `<e\4 g\3>` (as insertStagedNotes
-// builds them). Only the note-or-chord part changes; the prefix functions before it, its duration
+// positionsOfEvent) by `token`: a note `fis'\1`, a drum `bd` or a chord `<e\4 g\3>`, `<bd hh>`
+// (as insertStagedNotes builds them). Only the note-or-chord part changes; the prefix functions
+// before it, its duration
 // (moved behind the `>` or before the `\N` as the form needs), and the ties, slurs and
 // articulations after it stay. A rest becomes the notes with its duration. Nothing for `q` (a
 // chord repetition: it has no notes of its own), an unclosed chord, an event not found, or a
-// `token` that is neither form. A note inside a replaced chord that has its own prefix
+// `token` that is none of these forms. A note inside a replaced chord that has its own prefix
 // (`\deadNote` between `<` and its pitch) loses it. The new event spans [eventBegin, eventEnd +
 // text.size() - (end - begin)).
 std::optional<Replacement> replacePitches(std::string_view text, std::size_t eventBegin,

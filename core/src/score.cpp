@@ -56,7 +56,7 @@ bool appendIsNeutral(const std::string& content, const std::string& withPlayback
 }
 
 // The Scheme of the playback score's note list: fixed text. A \\layout of the playback score
-// `\\consists` it in every Voice, TabVoice, ChordNames, Devnull (a melody without sound) and
+// `\\consists` it in every Voice, TabVoice, DrumVoice, ChordNames, Devnull (a silent melody) and
 // Lyrics; for each note event (a lyric event in Lyrics) it appends a line "<kind>:<bar num>/<den>
 // <moment main num> <den> <moment grace num> <den> <line> <char> <length num> <den> <file>" (the
 // bar: where the note's bar begins, its moment less measurePosition, left out in a \partial
@@ -143,11 +143,12 @@ std::expected<Command, std::string> prepare(const Request& request) {
         // Staves that chose the amp sound in a book of their own (its audio goes through the amp
         // effect); the other staves are muted there, and the amp staves in the main book.
         // Sounding chord names count as one more staff.
-        std::size_t staffCount = staves(content).size();
+        const auto fileStaves = staves(content);
+        std::size_t staffCount = fileStaves.size();
         std::size_t ampStaves = 0;
         for (std::size_t i = 0; i < options.staffInstruments.size() && i < staffCount; ++i)
             if (const auto* instrument = midi::findInstrument(options.staffInstruments[i]))
-                ampStaves += instrument->amp ? 1 : 0;
+                ampStaves += instrument->amp && !fileStaves[i].drums() ? 1U : 0U;
         if (const auto* chords = midi::findInstrument(options.chordInstrument);
             chords && hasChordNames(content)) {
             ++staffCount;
@@ -310,7 +311,23 @@ std::optional<Error> firstError(std::string_view log) {
     return std::move(all.front());
 }
 
-NewScore newScore() {
+NewScore newScore(NewScoreKind kind) {
+    if (kind == NewScoreKind::Drums) {
+        const std::string head = "\\include \"zubuvzpevnik.ily\"\n"
+                                 "\n"
+                                 "\\score {\n"
+                                 "  <<\n"
+                                 "  \\new ChordNames {\n"
+                                 "    \\chordmode {\n"
+                                 "      c1 |\n"
+                                 "    }\n"
+                                 "  }\n"
+                                 "  \\new DrumStaff {\n"
+                                 "    \\drummode {\n"
+                                 "      ";
+        // One voice: every moment is one chord to click together; splitVoices makes two of it.
+        return {head + "r1 |\n    }\n  }\n  >>\n}\n", head.size()};
+    }
     const std::string before = "\\include \"zubuvzpevnik.ily\"\n"
                                "\n"
                                "\\score {\n"
@@ -327,7 +344,7 @@ NewScore newScore() {
     const std::string after = "\n"
                               "    }\n"
                               "  }\n"
-                              ">>\n"
+                              "  >>\n"
                               "}\n";
     return {before + "<e,\\6 e\\4>1" + after, before.size()};
 }

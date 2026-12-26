@@ -73,6 +73,9 @@ std::string trimSilence(std::string_view wav, int threshold = 64, int keepMs = 3
 // (0-based) for `durationMs`, followed by silence so FluidSynth renders the release. Arguments
 // outside the MIDI ranges are clamped (program, pitch 0-127; duration at least 1).
 std::string noteFile(int program, int pitch, int durationMs);
+// The same for a drum: `key` is a General MIDI percussion key (zub::drums::Piece::key), played on
+// the percussion channel.
+std::string drumFile(int key, int durationMs);
 
 // ---- Bends and slides ----
 // LilyPond's MIDI has no pitch bends: a bend `a'\^ \grace h'`, a pre-bend `a'\preBend \^ \grace h'`

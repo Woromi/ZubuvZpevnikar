@@ -64,6 +64,8 @@ qt_add_library(zpevnikar_app STATIC
     PreviewPane.cpp
     PreviewRunner.hpp
     PreviewRunner.cpp
+    DrumKitWidget.hpp
+    DrumKitWidget.cpp
     FretboardWidget.hpp
     FretboardWidget.cpp
     ScoreInputBar.hpp

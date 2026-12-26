@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 #include <zub/core/fretboard.hpp>
+#include <zub/core/drums.hpp>
 
 namespace zub::fretboard::scan_detail {
 
@@ -600,7 +601,7 @@ struct Scanner {
             if (isLetter(c) && (j == i + 1 || !isWordChar(s[j - 1]))) {
                 std::size_t wordEnd;
                 const auto base = pitchAt(j, wordEnd);
-                if (base) {
+                if (base || drums::isDrumName(s.substr(j, wordEnd - j))) {
                     e.pitches.push_back(j);
                     int marks;
                     std::size_t k = octave(wordEnd, marks);
@@ -608,7 +609,7 @@ struct Scanner {
                         ++k;
                     int n;
                     const std::size_t strEnd = stringAt(k, n);
-                    if (strEnd != k && n >= 1)
+                    if (base && strEnd != k && n >= 1)
                         e.raw.push_back({n, 0}), e.midi.push_back(*base + 12 * marks);
                     j = strEnd;
                 } else {
@@ -687,7 +688,7 @@ struct Scanner {
                 std::size_t wordEnd;
                 const auto base = pitchAt(i, wordEnd);
                 const std::string_view word = s.substr(i, wordEnd - i);
-                if (base) {
+                if (base || drums::isDrumName(word)) {
                     Event e;
                     e.begin = i;
                     e.pitches.push_back(i);

@@ -5,6 +5,8 @@ add_library(zub_core STATIC
     src/audio.cpp
     src/bookfile.cpp
     src/desktopentry.cpp
+    src/drums.cpp
+    src/drumvoices.cpp
     src/booktranspose.cpp
     src/converter.cpp
     src/fretboard.cpp
@@ -21,6 +23,7 @@ add_library(zub_core STATIC
     src/scoreregion.cpp
     src/scoretiming.cpp
     src/score.cpp
+    src/scoreformat.cpp
     src/scorecache.cpp
     src/linediff.cpp
     src/songbook.cpp

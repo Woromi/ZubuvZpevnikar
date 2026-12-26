@@ -169,6 +169,7 @@ TEST_CASE("midiScore is a score that unfolds repeats and plays", "[score][midi]"
     CHECK(contains(*score, "\\layout {\n    \\context { \\Score skipTypesetting = ##t }\n"
                            "    \\context { \\Voice \\consists \\zubNoteLogger }\n"
                            "    \\context { \\TabVoice \\consists \\zubNoteLogger }\n"
+                           "    \\context { \\DrumVoice \\consists \\zubNoteLogger }\n"
                            "    \\context { \\ChordNames \\consists \\zubNoteLogger }\n"
                            "    \\context { \\Devnull \\consists \\zubNoteLogger }\n"
                            "    \\context { \\Lyrics \\consists \\zubNoteLogger }\n  }"));

@@ -225,7 +225,6 @@ TEST_CASE("Score preview mouse: click, drag, Shift+click and double-click select
         CHECK(!lineText.contains("chordmode"));
         CHECK(!lineText.contains("emChord ="));
     }
-    CHECK(A::regionActions(s.window).size() == 7);
     for (auto* a : A::regionActions(s.window))
         CHECK(!a->isEnabled());
 
@@ -274,8 +273,17 @@ TEST_CASE("Score preview mouse: click, drag, Shift+click and double-click select
             ++expectedNotes;
     CHECK(s.pane->highlightedNoteCount() == expectedNotes);
     CHECK(!s.pane->hasCaret());
-    for (auto* a : A::regionActions(s.window))
-        CHECK(a->isEnabled());
+    // The guitar's actions; ghost notes, flams and voices are for drums.
+    int offered = 0;
+    for (auto* a : A::regionActions(s.window)) {
+        const bool drumsOnly = a->objectName() == "SplitVoices" ||
+                               a->objectName() == "JoinVoices" ||
+                               a->objectName() == "GhostNote" || a->objectName() == "Flam";
+        CHECK(a->isVisible() == !drumsOnly);
+        CHECK(a->isEnabled() == !drumsOnly);
+        offered += a->isEnabled() ? 1 : 0;
+    }
+    CHECK(offered == 7);
 
     // Dragging backwards selects the same way round.
     const std::size_t evBack = s.eventOfText("a,16\\5");
@@ -354,7 +362,7 @@ TEST_CASE("Score preview: a click right of the last note, double-click, insertin
     const std::string before = s.text();
     tab.fretboard->clearStaged();
     tab.fretboard->stage(1, 3);
-    A::insertStagedNotes(s.window, tab.fretboard);
+    A::insertStagedNotes(s.window);
     QTest::qWait(100);
     const std::string now = s.text();
     CHECK(now.compare(0, evs[last].end, before, 0, evs[last].end) == 0);

@@ -16,6 +16,7 @@ add_executable(zub_core_tests
     test_audio.cpp
     test_bookfile.cpp
     test_desktopentry.cpp
+    test_drums.cpp
     test_scorecache.cpp
     test_booktranspose.cpp
     test_fretboard.cpp
@@ -34,6 +35,7 @@ add_executable(zub_core_tests
     test_scoreregion.cpp
     test_scoretiming.cpp
     test_score.cpp
+    test_scoreformat.cpp
     test_song.cpp
     test_songbook.cpp
     test_songcheck.cpp

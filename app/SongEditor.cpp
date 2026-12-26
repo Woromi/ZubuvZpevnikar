@@ -1151,6 +1151,14 @@ bool SongEditor::replaceScoreRange(std::size_t begin, std::size_t end, const std
     return true;
 }
 
+bool SongEditor::replaceScoreText(const std::string& text, std::size_t selectBegin,
+                                  std::size_t selectEnd) {
+    if (!replaceScoreText(text))
+        return false;
+    selectByteRange(selectBegin, selectEnd);
+    return true;
+}
+
 bool SongEditor::replaceScoreText(const std::string& text) {
     if (edit_->isReadOnly() || kind_ != Kind::Score)
         return false;

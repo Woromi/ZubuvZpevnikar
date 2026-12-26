@@ -27,6 +27,7 @@ class QTimer;
 class QCheckBox;
 class QToolButton;
 class QWidget;
+class DrumKitWidget;
 class FretboardWidget;
 class NoteSounds;
 class PlaybackRunner;
@@ -93,10 +94,11 @@ public:
     std::vector<std::pair<std::string, std::string>> unsavedScores() const;
     void markPdfBuilt() { pdfStale_ = false; } // the song's PDF includes the scores as they are
 
-    // Adds tabs for new \lilypondfile references; drops idle unreferenced ones.
+    // Adds tabs for the song's scores (songScores); drops idle ones that are no longer its.
     void syncScoreTabs();
     void songTextChanged(); // the song's text changed: look for references (after a moment) ...
-    void updateScoreWidthBars(); // the Width radio buttons from the song's text
+    // The Width radio buttons from the song's text, and which scores are not in the song.
+    void updateScoreWidthBars();
     // Actions on the selected notes of a score (tie, slur ...): enabled with a selection in the
     // score editor; the preview marks the notes of the selection a moment after it changes.
     void updateRegionActions();
@@ -109,6 +111,7 @@ public:
     // Actions for the window's menus (the shortcuts live here, once); all are disabled unless a
     // score tab is current.
     QAction* insertStagedAction() const { return insertStagedAction_; } // Alt+N, needs staged notes
+    void tidyScore(); // the current tab's: its white space (zub::score::format), one undo step
     QAction* clearStagedAction() const { return clearStagedAction_; } // no key (Escape is per tab)
     QAction* playAction() const { return playAction_; }               // Ctrl+Space: Play / Pause
     QAction* playFromStartAction() const { return playFromStartAction_; } // Ctrl+Shift+Space
@@ -135,15 +138,20 @@ private:
         QPointer<SongEditor> editor; // null while the score is missing
         ScoreInputBar* inputBar = nullptr;
         FretboardWidget* fretboard = nullptr;
-        QWidget* inputPanel = nullptr; // {input bar, fretboard}; shown with fretboardAction_
+        QWidget* inputPanel = nullptr; // {input bar, fretboard, drum kit}; with fretboardAction_
         // The event (editor text range) whose positions the fretboard staging was loaded from while
         // it is the one selected note or chord: Insert replaces it then.
         std::optional<zub::scoreregion::Range> replaceTarget;
         QWidget* editorPane = nullptr;       // the editor and the Selection row
         QStackedWidget* regionBar = nullptr; // the Selection row: hint (0) or the buttons (1)
-        QCheckBox* soundButton = nullptr;    // "Fretboard Sound": only with the fretboard
+        QCheckBox* soundButton = nullptr;    // "Click Sound": only with the fretboard
+        DrumKitWidget* drumKit = nullptr;    // in the fretboard's place in a drum staff
     };
 
+    // The scores the song's text includes, then also those that are its own by their name
+    // (zub::songfiles::ownScores), as "Artist/X.ly".
+    std::vector<std::string> includedScores() const;
+    std::vector<std::string> songScores() const;
     // Adds the tab of score `name` ("Artist/X.ly"). Without `editor` the score is loaded from
     // disk, or shown as missing.
     void addScoreTab(const std::string& name, SongEditor* editor = nullptr);
@@ -151,6 +159,7 @@ private:
     void attachScoreEditor(int tabIndex, SongEditor* editor);
     int scoreTabIndex(const std::string& name) const; // tab widget index, or -1
     void closeScoreTab(int tabIndex);                 // asks to save a modified score
+    void updateCloseButtons();                        // which tabs can be closed
     void dropScoreTab(int tabIndex);                  // removes the tab without asking
     void updateScoreTabTitle(const SongEditor* editor);
     std::filesystem::path newScorePath(const std::string& name) const;
@@ -165,8 +174,14 @@ private:
     bool regionHasSelection() const; // the Selection row shows its buttons
     // The music event the editor's selection touches, when it is exactly one.
     std::optional<zub::scoreregion::Range> singleSelectedEvent(SongEditor* editor) const;
-    void insertStagedNotes(FretboardWidget* fretboard); // the staged positions as a note or chord
+    std::string stagedToken(const ScoreTab& tab) const;
+    void splitDrumVoices();   // the selected bars, by the remembered rule
+    void joinDrumVoices();    // ... in one voice again
+    void toggleDrumMark(bool flam); // ghost notes or flams of the selected drums, on or off
+    void insertStagedNotes(); // of the current tab: the staged positions as a note or chord
+    void showInputName(bool drums);
     void soundFret(FretboardWidget* fretboard, int string, int fret);
+    void soundDrum(int key);
 
     void requestScorePreview(bool userAsked = false);
     void showScoreResult(const ScoreResult& result);
@@ -242,10 +257,9 @@ private:
     // while the editor's selection is still what they stand for.
     std::optional<std::pair<std::size_t, std::size_t>> scoreStops_;
     std::optional<std::size_t> scoreAnchor_; // byte offset where a selection started
-    QAction* fretboardAction_ = nullptr;     // "Fretboard": shows the input panels
+    QAction* fretboardAction_ = nullptr;     // "Fretboard" / "Drum Kit": shows the input panels
     QTimer* scoreSyncTimer_ = nullptr;       // song text changed: look for new \lilypondfile
     QTimer* scorePreviewTimer_ = nullptr;    // score text changed: rebuild the score preview
-    std::set<std::string> dismissedScores_;  // closed by the user while still referenced
     bool pdfStale_ = false;                  // a score changed since the song's PDF was built
     ScorePreviewPane* scorePreview_ = nullptr;
     ScoreRunner* scoreRunner_ = nullptr;

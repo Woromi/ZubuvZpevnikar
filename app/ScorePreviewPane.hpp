@@ -63,6 +63,7 @@ public:
     struct StaffInfo {
         QString label;
         QString fileInstrument;
+        bool drums = false; // a drum staff: nothing to choose
         bool operator==(const StaffInfo&) const = default;
     };
     void setStaves(const QList<StaffInfo>& staves, const QStringList& choices, bool chords = false,

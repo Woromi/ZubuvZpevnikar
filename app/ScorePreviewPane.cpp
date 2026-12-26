@@ -348,7 +348,8 @@ public:
                 margin + (svgPoint.y() - box.y()) / box.height() * height};
     }
     // The note a click at `position` means, like a click in a text: on the staff nearest to the
-    // mouse (one under or beside it horizontally first), the selectable note nearest in x. Without
+    // mouse (one under or beside it horizontally first), the selectable note nearest in x; of notes
+    // that stand above each other (two voices of a drum staff) the one nearest in y. Without
     // staff lines, the nearest selectable note. Null when nothing is selectable.
     const NoteLink* pickAt(const QPoint& position) const {
         const QPointF at = toSvg(QPointF(position));
@@ -381,6 +382,18 @@ public:
                 continue;
             if (!best ||
                 std::abs(links_[i].point.x() - at.x()) < std::abs(best->point.x() - at.x()))
+                best = &links_[i];
+        }
+        if (!best)
+            return nullptr;
+        // Heads of one moment are a little apart in x (a cross, a half note); a note's head is
+        // about 1.3 units wide, so the next moment's note is further away.
+        constexpr double sameMoment = 0.7;
+        const double x = best->point.x();
+        for (std::size_t i = 0; i < links_.size(); ++i) {
+            if (linkStaff_[i] == staff && isSelectable(links_[i]) &&
+                std::abs(links_[i].point.x() - x) <= sameMoment &&
+                std::abs(links_[i].point.y() - at.y()) < std::abs(best->point.y() - at.y()))
                 best = &links_[i];
         }
         return best;
@@ -833,7 +846,7 @@ public:
         return QCoreApplication::translate("StaffInstrumentRow", text);
     }
 
-    enum class Kind { Staff, Chords, Melody };
+    enum class Kind { Staff, Drums, Chords, Melody };
     // The row of the chord names or of the hidden melody: "Silent" first, no "Save to file".
     StaffInstrumentRow(const QString& label, const QString& fileInstrument, bool showLabel,
                        Kind kind, QWidget* parent)
@@ -857,6 +870,10 @@ public:
                                   "hidden \\new Devnull staff; the printed score stays as it is)"));
             combo_->addItem(tr("Silent"), QStringLiteral("silent"));
             combo_->setItemData(0, tr("The melody makes no sound"), Qt::ToolTipRole);
+        } else if (kind == Kind::Drums) {
+            combo_->setToolTip(tr("A drum staff always plays the drum kit"));
+            combo_->addItem(tr("Drum kit"), QStringLiteral("auto"));
+            combo_->setEnabled(false);
         } else {
             combo_->addItem(fileInstrument.isEmpty() ? tr("Automatic")
                                                      : tr("From the file: %1").arg(fileInstrument),
@@ -868,14 +885,16 @@ public:
                                     : tr("The instrument the score file sets for this staff"),
                                 Qt::ToolTipRole);
         }
-        for (const auto& instrument : zub::midi::instruments())
-            combo_->addItem(instrumentText(QString::fromLatin1(instrument.id)),
-                            QString::fromLatin1(instrument.id));
-        combo_->setItemData(combo_->findData(QStringLiteral("amp")),
-                            tr("The clean electric guitar through a distortion applied to "
-                               "everything played together: chords sound rougher than their "
-                               "notes alone."),
-                            Qt::ToolTipRole);
+        if (kind != Kind::Drums) {
+            for (const auto& instrument : zub::midi::instruments())
+                combo_->addItem(instrumentText(QString::fromLatin1(instrument.id)),
+                                QString::fromLatin1(instrument.id));
+            combo_->setItemData(combo_->findData(QStringLiteral("amp")),
+                                tr("The clean electric guitar through a distortion applied to "
+                                   "everything played together: chords sound rougher than their "
+                                   "notes alone."),
+                                Qt::ToolTipRole);
+        }
         save_->setObjectName(QStringLiteral("scoreInstrumentSave"));
         save_->setText(tr("Save to file"));
         layout->addWidget(combo_);
@@ -953,10 +972,11 @@ void ScorePreviewPane::rebuildStaffRows() {
     for (qsizetype i = 0; i < rows; ++i) {
         // The staves, then the chord names, then the melody.
         using Kind = StaffInstrumentRow::Kind;
-        const Kind kind = i < staves_.size()                 ? Kind::Staff
-                          : (chords_ && i == staves_.size()) ? Kind::Chords
-                                                             : Kind::Melody;
-        const StaffInfo info = kind == Kind::Staff    ? staves_[i]
+        const bool staff = i < staves_.size();
+        const Kind kind = staff ? (staves_[i].drums ? Kind::Drums : Kind::Staff)
+                          : chords_ && i == staves_.size() ? Kind::Chords
+                                                           : Kind::Melody;
+        const StaffInfo info = staff                  ? staves_[i]
                                : kind == Kind::Chords ? StaffInfo{tr("Chord names"), {}}
                                                       : StaffInfo{tr("Melody (lyrics)"), {}};
         auto* row = new StaffInstrumentRow(info.label, info.fileInstrument, !single, kind,

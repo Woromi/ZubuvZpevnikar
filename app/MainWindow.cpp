@@ -480,7 +480,6 @@ void MainWindow::createCentralWidget() {
     tabs_ = new QTabWidget(editorHost);
     tabs_->setDocumentMode(true);
     tabs_->tabBar()->setAutoHide(true); // no tab bar for a song without scores
-    tabs_->setTabsClosable(true);
     auto* songTab = new QWidget(tabs_);
     auto* songTabLayout = new QVBoxLayout(songTab);
     songTabLayout->setContentsMargins(0, 0, 0, 0);
@@ -490,8 +489,6 @@ void MainWindow::createCentralWidget() {
     editorArea_->addWidget(diffView_);
     songTabLayout->addWidget(editorArea_, 1);
     tabs_->addTab(songTab, tr("Song"));
-    tabs_->tabBar()->setTabButton(0, QTabBar::RightSide, nullptr);
-    tabs_->tabBar()->setTabButton(0, QTabBar::LeftSide, nullptr);
     hostLayout->addWidget(tabs_, 1);
 
     tidyPanel_ = new QWidget(songTab);
@@ -601,6 +598,7 @@ void MainWindow::createCentralWidget() {
             [this](const std::string& text) { replaceSongText(text); });
     connect(scores_, &ScoreTabs::songPdfRequested, this, [this] { requestPreview(); });
     connect(scores_, &ScoreTabs::actionsChanged, this, &MainWindow::updateSongActions);
+    connect(songActions_, &SongActions::scoreTidyRequested, scores_, &ScoreTabs::tidyScore);
     connect(scores_, &ScoreTabs::windowTitleChanged, this, &MainWindow::updateWindowTitle);
     connect(scores_, &ScoreTabs::editStateChanged, this, &MainWindow::updateEditState);
     connect(scores_, &ScoreTabs::scoreForgotten, this,
@@ -1340,19 +1338,22 @@ void MainWindow::createSongToolBar() {
         if (auto* button = qobject_cast<QToolButton*>(songToolBar_->widgetForAction(action)))
             button->setToolButtonStyle(Qt::ToolButtonIconOnly); // their icons say it
     }
-    // The actions on the song's text: buttons of their own, so that the group can hide on a
+    // The actions on the text: buttons of their own, so that the song's group can hide on a
     // score tab (where they could not be used) while the actions stay in the Song menu.
-    const auto songOnly = [this](QAction* action) {
+    const auto textButton = [this](QAction* action) {
         auto* button = new QToolButton(songToolBar_);
         button->setDefaultAction(action);
         button->setAutoRaise(true);
         button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        QAction* holder = songToolBar_->addWidget(button);
-        songOnlyButtons_.push_back(holder);
-        return std::pair{button, holder};
+        return std::pair{button, songToolBar_->addWidget(button)};
     };
-    songOnlyButtons_.push_back(songToolBar_->addSeparator());
-    songOnly(songActions_->tidyAction());
+    const auto songOnly = [this, textButton](QAction* action) {
+        const auto added = textButton(action);
+        songOnlyButtons_.push_back(added.second);
+        return added;
+    };
+    songToolBar_->addSeparator();
+    textButton(songActions_->tidyAction()); // also tidies a score
     // Join Lines is a way of making the song smaller: in Make Smaller's drop-down.
     {
         auto* button = songOnly(songActions_->makeSmallerAction()).first;
@@ -1800,7 +1801,9 @@ void MainWindow::updateSongActions() {
         changesAction_->setChecked(false);
     updateEditState();
     // Not while Changes hides the editor: no rewriting a song nobody sees.
-    songActions_->updateEnabled(songTab && onSongPage() && !changesAction_->isChecked());
+    songActions_->updateEnabled(songTab && onSongPage() && !changesAction_->isChecked(),
+                                current && !songTab && onSongPage() &&
+                                    !current->textEdit()->isReadOnly());
     if (!open) {
         markCheckedAction_->setEnabled(false);
         markCheckedButton_->setVisible(false);
@@ -2315,11 +2318,9 @@ bool MainWindow::deleteSongs(const std::vector<std::filesystem::path>& paths) {
     int scoreCount = 0;
     for (const auto& path : paths) {
         Doomed d{path, inputNameOfPath(path), {path}};
-        if (const auto text = zub::readTextFile(path)) {
-            for (const auto& score : zub::songfiles::ownScores(songbookRoot_, path, *text)) {
-                d.files.push_back(score);
-                ++scoreCount;
-            }
+        for (const auto& score : zub::songfiles::ownScores(songbookRoot_, path)) {
+            d.files.push_back(score);
+            ++scoreCount;
         }
         doomed.push_back(std::move(d));
     }

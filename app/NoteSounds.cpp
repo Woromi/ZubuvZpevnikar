@@ -99,15 +99,27 @@ fs::path NoteSounds::fileOf(int program, int pitch, bool amp) const {
                    ".wav");
 }
 
+fs::path NoteSounds::fileOf(const Note& note) const {
+    return note.drum ? dir_ / ("drum-" + std::to_string(note.pitch) + ".wav")
+                     : fileOf(note.program, note.pitch, note.amp);
+}
+
 void NoteSounds::play(const SoundTools& tools, int program, int pitch, bool amp) {
+    playNote(tools, Note{program, pitch, amp});
+}
+
+void NoteSounds::playDrum(const SoundTools& tools, int key) {
+    playNote(tools, Note{0, key, false, true});
+}
+
+void NoteSounds::playNote(const SoundTools& tools, const Note& note) {
     if (!tools.available())
         return;
     tools_ = tools;
     const std::string sfKey = zub::midi::cacheKey({soundfontIdentity(tools.soundfont)});
     dir_ = baseDir_ / sfKey;
-    const Note note{program, pitch, amp};
     wanted_ = note;
-    const fs::path wav = fileOf(program, pitch, amp);
+    const fs::path wav = fileOf(note);
     wantedFile_ = wav;
     std::error_code ec;
     if (fs::is_regular_file(wav, ec)) {
@@ -126,7 +138,7 @@ void NoteSounds::renderNext() {
     // Newest request first: that is the one the user waits for.
     const Note note = queue_.back();
     queue_.pop_back();
-    const fs::path wav = fileOf(note.program, note.pitch, note.amp);
+    const fs::path wav = fileOf(note);
     fs::path temp = wav;
     temp += ".tmp";
     rendering_ = Rendering{note, temp, wav};
@@ -138,7 +150,8 @@ void NoteSounds::renderNext() {
     {
         std::ofstream out(midi, std::ios::binary);
         // A 12-string's note (the marker program) with its course partner, as in playback.
-        std::string file = zub::midi::noteFile(note.program, note.pitch, 1000);
+        std::string file = note.drum ? zub::midi::drumFile(note.pitch, 1000)
+                                     : zub::midi::noteFile(note.program, note.pitch, 1000);
         if (auto twelve = zub::midi::twelveStrings(file))
             file = std::move(*twelve);
         out << file;

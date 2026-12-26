@@ -22,7 +22,7 @@ public:
     QString duration() const { return duration_; }
     // Shows `duration` (the one in force at the cursor) without emitting anything.
     void setDuration(const QString& duration);
-    // The number of staged fretboard positions: Insert and Clear are enabled while it is not 0.
+    // The number of staged notes: Insert and Clear are enabled while it is not 0.
     void setStagedCount(int count);
     // The Insert button reads "Replace" while the staged notes replace the selected note or chord.
     void setReplaceMode(bool replace);
@@ -39,7 +39,7 @@ public:
     // The keys named in the Insert and Clear tooltips (as shown to the user, from the actions).
     void setKeyHints(const QString& insertKey, const QString& clearKey);
 
-    enum class TuningChoice { Automatic, Guitar, Banjo };
+    enum class TuningChoice { Automatic, Guitar, Banjo, Drums };
     // The fretboard's tuning as the combo has it (per score tab, session only). Automatic follows
     // the staff at the cursor.
     TuningChoice tuningChoice() const;

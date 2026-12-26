@@ -1,5 +1,6 @@
 #include "ScoreTabs.hpp"
 
+#include "DrumKitWidget.hpp"
 #include "FretboardWidget.hpp"
 #include "NoteSounds.hpp"
 #include "PlaybackRunner.hpp"
@@ -12,8 +13,10 @@
 
 #include <KSyntaxHighlighting/Repository>
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -22,6 +25,7 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -31,6 +35,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -40,15 +45,19 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <zub/core/drums.hpp>
+#include <zub/core/drumvoices.hpp>
 #include <zub/core/fretboard.hpp>
 #include <zub/core/library.hpp>
 #include <zub/core/midi.hpp>
 #include <zub/core/safety.hpp>
 #include <zub/core/score.hpp>
+#include <zub/core/scoreformat.hpp>
 #include <zub/core/scoreregion.hpp>
 #include <zub/core/song.hpp>
 #include <zub/core/songbook.hpp>
 #include <zub/core/songedit.hpp>
+#include <zub/core/songfiles.hpp>
 #include <zub/core/textfile.hpp>
 
 namespace {
@@ -61,6 +70,13 @@ namespace {
 
 const auto fretboardKey = QStringLiteral("score/fretboard");
 const auto fretboardSoundKey = QStringLiteral("playback/fretboardSound");
+const auto drumVoicesKey = QStringLiteral("score/drumVoices"); // "hands" (default) or "cymbals"
+
+zub::drums::VoiceRule drumVoiceRule() {
+    return QSettings().value(drumVoicesKey).toString() == QStringLiteral("cymbals")
+               ? zub::drums::VoiceRule::CymbalsDrums
+               : zub::drums::VoiceRule::HandsFeet;
+}
 
 std::filesystem::path pathOfName(const std::string& name) {
     return std::filesystem::path(std::u8string(name.begin(), name.end()));
@@ -181,13 +197,13 @@ ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* so
     for (QAction* action : {insertStagedAction_, playAction_, playFromStartAction_,
                             previousBarAction_, nextBarAction_, rebuildAction_})
         tabs_->addAction(action);
-    connect(insertStagedAction_, &QAction::triggered, this, [this] {
-        if (const int index = tabs_->currentIndex(); index >= 1 && !onSongTab())
-            insertStagedNotes(scoreTabs_[static_cast<std::size_t>(index - 1)].fretboard);
-    });
+    connect(insertStagedAction_, &QAction::triggered, this, &ScoreTabs::insertStagedNotes);
     connect(clearStagedAction_, &QAction::triggered, this, [this] {
-        if (const int index = tabs_->currentIndex(); index >= 1 && !onSongTab())
-            scoreTabs_[static_cast<std::size_t>(index - 1)].fretboard->clearStaged();
+        if (const int index = tabs_->currentIndex(); index >= 1 && !onSongTab()) {
+            const ScoreTab& tab = scoreTabs_[static_cast<std::size_t>(index - 1)];
+            tab.fretboard->clearStaged();
+            tab.drumKit->clearStaged();
+        }
     });
     connect(playAction_, &QAction::triggered, scorePreview_, &ScorePreviewPane::pressPlay);
     connect(rebuildAction_, &QAction::triggered, this, [this] {
@@ -202,13 +218,10 @@ ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* so
     rebuildAction_->setShortcut({});
     connect(scorePreview_, &ScorePreviewPane::playEnabledChanged, this,
             &ScoreTabs::updateKeyActions);
-    fretboardAction_ = new QAction(tr("Fretboard"), this);
+    fretboardAction_ = new QAction(this);
     fretboardAction_->setCheckable(true);
     fretboardAction_->setChecked(QSettings().value(fretboardKey, true).toBool());
-    fretboardAction_->setToolTip(
-        tr("Show the fretboard: click frets to stage notes (one per string), Insert (%1) writes "
-           "them as a note or chord, Escape clears; double-click a fret inserts at once")
-            .arg(keyOf(insertStagedAction_)));
+    showInputName(false);
     connect(fretboardAction_, &QAction::toggled, this, [this](bool shown) {
         QSettings().setValue(fretboardKey, shown);
         for (const ScoreTab& tab : scoreTabs_) {
@@ -220,17 +233,17 @@ ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* so
         updateFretboard();
         updateKeyActions();
     });
-    // An on/off switch: a speaker icon shows whether a fret click sounds.
-    soundAction_ = new QAction(tr("Fretboard Sound"), this);
+    // An on/off switch: a speaker icon shows whether a click on a fret or a drum sounds.
+    soundAction_ = new QAction(tr("Click Sound"), this);
     soundAction_->setCheckable(true);
     soundAction_->setChecked(QSettings().value(fretboardSoundKey, true).toBool());
-    soundAction_->setToolTip(tr("Play the note when a fret is clicked"));
+    soundAction_->setToolTip(tr("Play the note when a fret or a drum is clicked"));
     const auto showSoundState = [this](bool on) {
         const QString icon =
             on ? QStringLiteral("audio-volume-high") : QStringLiteral("audio-volume-muted");
         soundAction_->setIcon(QIcon::fromTheme(icon));
-        soundAction_->setStatusTip(on ? tr("Fret clicks play their note.")
-                                      : tr("Fret clicks are silent."));
+        soundAction_->setStatusTip(on ? tr("Clicks on frets and drums play their note.")
+                                      : tr("Clicks on frets and drums are silent."));
     };
     showSoundState(soundAction_->isChecked());
     connect(soundAction_, &QAction::toggled, this, [this, showSoundState](bool on) {
@@ -293,6 +306,59 @@ ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* so
             });
             regionActions_.append(action);
         }
+        // Drums: the marks of a note.
+        const auto addMark = [this](const QString& name, const QString& text, const QString& tip,
+                                    bool flam) {
+            auto* mark = new QAction(text, this);
+            mark->setObjectName(name);
+            mark->setToolTip(tip);
+            mark->setEnabled(false);
+            connect(mark, &QAction::triggered, this, [this, flam] { toggleDrumMark(flam); });
+            regionActions_.append(mark);
+        };
+        addMark(QStringLiteral("GhostNote"), tr("Ghost Note"),
+                tr("Ghost notes: the selected snare and tom notes in brackets, played very softly; "
+                   "again removes them"),
+                false);
+        addMark(QStringLiteral("Flam"), tr("Flam"),
+                tr("Flam: a small note right before the selected snare and tom notes; again "
+                   "removes it"),
+                true);
+        // Drums: the selected bars in two voices. The menu says which drums go up.
+        auto* split = new QAction(tr("Split Voices"), this);
+        split->setObjectName(QStringLiteral("SplitVoices"));
+        split->setToolTip(tr("Write the selected bars in two voices, stems up and stems down; the "
+                             "arrow chooses which drums go up"));
+        split->setEnabled(false);
+        auto* menu = new QMenu(tabs_);
+        auto* rules = new QActionGroup(menu);
+        const auto addRule = [this, menu, rules](const QString& text, const QString& value) {
+            QAction* rule = menu->addAction(text);
+            rule->setCheckable(true);
+            rules->addAction(rule);
+            connect(rule, &QAction::triggered, this, [this, value] {
+                QSettings().setValue(drumVoicesKey, value);
+                splitDrumVoices();
+            });
+            return rule;
+        };
+        QAction* hands = addRule(tr("Hands Up, Feet Down"), QStringLiteral("hands"));
+        QAction* cymbals =
+            addRule(tr("Cymbals Up, Snare and Kick Down"), QStringLiteral("cymbals"));
+        connect(menu, &QMenu::aboutToShow, this, [hands, cymbals] {
+            (drumVoiceRule() == zub::drums::VoiceRule::HandsFeet ? hands : cymbals)
+                ->setChecked(true);
+        });
+        split->setMenu(menu);
+        connect(split, &QAction::triggered, this, &ScoreTabs::splitDrumVoices);
+        regionActions_.append(split);
+        auto* join = new QAction(tr("Join Voices"), this);
+        join->setObjectName(QStringLiteral("JoinVoices"));
+        join->setToolTip(tr("Write the selected bars in one voice again: every moment is one "
+                            "chord to edit"));
+        join->setEnabled(false);
+        connect(join, &QAction::triggered, this, &ScoreTabs::joinDrumVoices);
+        regionActions_.append(join);
     }
     scorePreview_->setRegionActions(regionActions_);
     connect(scorePreview_, &ScorePreviewPane::notesDragged, this, &ScoreTabs::selectScoreNotes);
@@ -354,7 +420,6 @@ ScoreTabs::ScoreTabs(QTabWidget* tabs, QStackedWidget* previewStack, QWidget* so
             editor->goToLine(line);
     });
     connect(tabs_, &QTabWidget::currentChanged, this, &ScoreTabs::onTabChanged);
-    connect(tabs_, &QTabWidget::tabCloseRequested, this, &ScoreTabs::closeScoreTab);
 }
 
 // The player's signals (a test stands in another player, see AppTestAccess).
@@ -509,30 +574,53 @@ int ScoreTabs::scoreTabIndex(const std::string& name) const {
     return -1;
 }
 
+std::vector<std::string> ScoreTabs::includedScores() const {
+    std::vector<std::string> names;
+    if (!song_)
+        return names;
+    for (std::string& name : zub::songbook::referencedFiles(song_->content())) {
+        if (validScoreName(name) && std::ranges::find(names, name) == names.end())
+            names.push_back(std::move(name));
+    }
+    return names;
+}
+
+std::vector<std::string> ScoreTabs::songScores() const {
+    std::vector<std::string> names = includedScores();
+    if (!song_ || songbookRoot_.empty())
+        return names;
+    const std::string inputName = hooks_.inputNameOf(song_); // "Artist/Title"
+    const auto slash = inputName.rfind('/');
+    if (slash == std::string::npos)
+        return names;
+    for (const auto& file : zub::songfiles::ownScores(songbookRoot_, song_->path())) {
+        std::string name = inputName.substr(0, slash + 1) + toStdString(toQString(file.filename()));
+        if (validScoreName(name) && std::ranges::find(names, name) == names.end())
+            names.push_back(std::move(name));
+    }
+    return names;
+}
+
 void ScoreTabs::syncScoreTabs() {
     scoreSyncTimer_->stop();
     if (!song_)
         return;
-    std::vector<std::string> references;
-    for (std::string& name : zub::songbook::referencedFiles(song_->content())) {
-        if (validScoreName(name) && std::ranges::find(references, name) == references.end())
-            references.push_back(std::move(name));
-    }
-    std::erase_if(dismissedScores_, [&](const std::string& name) {
-        return std::ranges::find(references, name) == references.end();
-    });
-    for (const std::string& name : references) {
-        if (scoreTabIndex(name) < 0 && !dismissedScores_.contains(name))
+    const auto scores = songScores();
+    for (const std::string& name : scores) {
+        if (scoreTabIndex(name) < 0)
             addScoreTab(name);
     }
-    // A tab whose reference is gone stays while there is something in it worth keeping.
+    // A tab of a score that is no longer the song's stays while there is something in it worth
+    // keeping.
     for (int index = static_cast<int>(scoreTabs_.size()); index >= 1; --index) {
         const ScoreTab& tab = scoreTabs_[static_cast<std::size_t>(index - 1)];
-        if (std::ranges::find(references, tab.name) != references.end())
+        if (std::ranges::find(scores, tab.name) != scores.end())
             continue;
         if (!tab.editor || (!tab.editor->isModified() && !tab.editor->isNew()))
             dropScoreTab(index);
     }
+    updateCloseButtons();
+    updateScoreWidthBars();
 }
 
 void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
@@ -562,7 +650,9 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
     widthBar->setObjectName(QStringLiteral("scoreWidthBar"));
     auto* widthLayout = new QHBoxLayout(widthBar);
     widthLayout->setContentsMargins(4, 2, 4, 2);
-    widthLayout->addWidget(new QLabel(tr("Width in song:"), widthBar));
+    auto* widthLabel = new QLabel(tr("Width in song:"), widthBar);
+    widthLabel->setObjectName(QStringLiteral("scoreWidthLabel"));
+    widthLayout->addWidget(widthLabel);
     auto* fullButton = new QRadioButton(tr("Full"), widthBar);
     fullButton->setObjectName(QStringLiteral("scoreWidthFull"));
     auto* narrowButton = new QRadioButton(tr("Narrow"), widthBar);
@@ -607,6 +697,11 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
         button->setDefaultAction(action);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
         button->setAutoRaise(true);
+        if (action->menu())
+            button->setPopupMode(QToolButton::MenuButtonPopup);
+        button->setVisible(action->isVisible());
+        connect(action, &QAction::visibleChanged, button,
+                [button, action] { button->setVisible(action->isVisible()); });
         regionLayout->addWidget(button);
     }
     regionLayout->addStretch();
@@ -629,6 +724,11 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
     fretboard->setObjectName(QStringLiteral("scoreFretboard"));
     panelLayout->addWidget(inputBar);
     panelLayout->addWidget(fretboard);
+    auto* drumKit = new DrumKitWidget(inputPanel);
+    drumKit->setObjectName(QStringLiteral("scoreDrumKit"));
+    drumKit->hide(); // until the cursor is in a drum staff (updateFretboard)
+    connect(drumKit, &DrumKitWidget::inputKey, this, &ScoreTabs::inputKey);
+    panelLayout->addWidget(drumKit);
     inputPanel->setVisible(fretboardAction_->isChecked());
     splitter->addWidget(inputPanel);
     splitter->setStretchFactor(1, 0); // the input panel keeps its height
@@ -644,6 +744,7 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
     widthLayout->addWidget(soundButton);
     connect(fretboard, &FretboardWidget::fretClicked, this,
             [this, fretboard](int string, int fret) { soundFret(fretboard, string, fret); });
+    connect(drumKit, &DrumKitWidget::pieceClicked, this, &ScoreTabs::soundDrum);
     // Clear works anywhere on the tab while something is staged (Insert is the window's action).
     auto* clearAction = new QAction(tr("Clear Staged Notes"), page);
     clearAction->setObjectName(QStringLiteral("scoreClearStaged"));
@@ -653,21 +754,33 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
     page->addAction(clearAction);
     inputBar->setKeyHints(keyOf(insertStagedAction_), keyOf(clearAction));
     fretboard->setKeyHints(keyOf(insertStagedAction_), keyOf(clearAction));
-    connect(clearAction, &QAction::triggered, fretboard, &FretboardWidget::clearStaged);
-    connect(fretboard, &FretboardWidget::insertRequested, this,
-            [this, fretboard] { insertStagedNotes(fretboard); });
-    connect(inputBar, &ScoreInputBar::insertRequested, this,
-            [this, fretboard] { insertStagedNotes(fretboard); });
-    connect(inputBar, &ScoreInputBar::clearRequested, fretboard, &FretboardWidget::clearStaged);
+    drumKit->setKeyHints(keyOf(insertStagedAction_), keyOf(clearAction));
+    // Only the one that is shown has anything staged.
+    const auto clearStaged = [fretboard, drumKit] {
+        fretboard->clearStaged();
+        drumKit->clearStaged();
+    };
+    connect(clearAction, &QAction::triggered, this, clearStaged);
+    connect(inputBar, &ScoreInputBar::clearRequested, this, clearStaged);
+    connect(fretboard, &FretboardWidget::insertRequested, this, &ScoreTabs::insertStagedNotes);
+    connect(drumKit, &DrumKitWidget::insertRequested, this, &ScoreTabs::insertStagedNotes);
+    connect(inputBar, &ScoreInputBar::insertRequested, this, &ScoreTabs::insertStagedNotes);
     connect(inputBar, &ScoreInputBar::tuningChoiceChanged, this, &ScoreTabs::updateFretboard);
-    connect(fretboard, &FretboardWidget::stagedChanged, this,
-            [this, fretboard, inputBar, clearAction] {
-                const int count = static_cast<int>(fretboard->staged().size());
-                inputBar->setStagedCount(count);
-                clearAction->setEnabled(count > 0);
-                updateKeyActions();
-            });
-    connect(inputBar, &ScoreInputBar::restRequested, this, [this, fretboard] {
+    const auto stagedChanged = [this, fretboard, drumKit, inputBar, clearAction] {
+        const int count = static_cast<int>(fretboard->staged().size() + drumKit->staged().size());
+        inputBar->setStagedCount(count);
+        clearAction->setEnabled(count > 0);
+        updateKeyActions();
+    };
+    connect(fretboard, &FretboardWidget::stagedChanged, this, stagedChanged);
+    connect(drumKit, &DrumKitWidget::stagedChanged, this, stagedChanged);
+    // The note keys on the preview, the fretboard or the drum kit keep the focus there.
+    const auto keepsFocus = [this, fretboard, drumKit] {
+        const QWidget* focus = QApplication::focusWidget();
+        return focus &&
+               (focus == fretboard || focus == drumKit || scorePreview_->isAncestorOf(focus));
+    };
+    connect(inputBar, &ScoreInputBar::restRequested, this, [this, keepsFocus] {
         if (SongEditor* current = currentEditor(); current && !onSongTab()) {
             const auto& tab = scoreTabs_[static_cast<std::size_t>(tabs_->currentIndex() - 1)];
             if (current->cursorInScoreComment()) {
@@ -675,22 +788,18 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
                 return;
             }
             current->insertScoreRest(toStdString(tab.inputBar->duration()));
-            // The note keys on the preview or the fretboard keep the focus there.
-            if (QWidget* focus = QApplication::focusWidget();
-                !focus || !(focus == fretboard || scorePreview_->isAncestorOf(focus)))
+            if (!keepsFocus())
                 current->textEdit()->setFocus();
         }
     });
-    connect(inputBar, &ScoreInputBar::barCheckRequested, this, [this, fretboard] {
+    connect(inputBar, &ScoreInputBar::barCheckRequested, this, [this, keepsFocus] {
         if (SongEditor* current = currentEditor(); current && !onSongTab()) {
             if (current->cursorInScoreComment()) {
                 emit statusMessage(tr("The cursor is in a comment."), 5000);
                 return;
             }
             current->insertScoreBarCheck();
-            // The note keys on the preview or the fretboard keep the focus there.
-            if (QWidget* focus = QApplication::focusWidget();
-                !focus || !(focus == fretboard || scorePreview_->isAncestorOf(focus)))
+            if (!keepsFocus())
                 current->textEdit()->setFocus();
         }
     });
@@ -707,7 +816,8 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
                           {},
                           editorPane,
                           regionBar,
-                          soundButton});
+                          soundButton,
+                          drumKit});
     connect(create, &QPushButton::clicked, this, [this, name] { createMissingScore(name); });
 
     if (!editor) {
@@ -733,11 +843,28 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
 void ScoreTabs::updateScoreWidthBars() {
     const bool enabled = song_ && !song_->textEdit()->isReadOnly();
     const std::string content = song_ ? song_->content() : std::string();
-    for (const ScoreTab& tab : scoreTabs_) {
+    const auto includes = includedScores();
+    for (std::size_t i = 0; i < scoreTabs_.size(); ++i) {
+        const ScoreTab& tab = scoreTabs_[i];
+        const int index = static_cast<int>(i) + 1;
+        auto* label = tab.page->findChild<QLabel*>(QStringLiteral("scoreWidthLabel"));
         auto* full = tab.page->findChild<QRadioButton*>(QStringLiteral("scoreWidthFull"));
         auto* narrow = tab.page->findChild<QRadioButton*>(QStringLiteral("scoreWidthNarrow"));
-        if (!full || !narrow)
+        if (!label || !full || !narrow)
             continue;
+        // A score beside the song that it does not include: a grey tab, and why.
+        const bool included = std::ranges::find(includes, tab.name) != includes.end();
+        const QString note =
+            included ? QString()
+                     : tr("The song has no \\lilypondfile{%1} line: this score is not printed.")
+                           .arg(toQString(tab.name));
+        tabs_->tabBar()->setTabTextColor(
+            index, included ? QColor() : tabs_->palette().color(QPalette::PlaceholderText));
+        tabs_->setTabToolTip(index, note);
+        label->setText(included ? tr("Width in song:") : tr("Not in the song"));
+        label->setToolTip(note);
+        full->setVisible(included);
+        narrow->setVisible(included);
         const auto isNarrow = zub::songedit::scoreIsNarrow(content, tab.name);
         // Radio buttons in one parent are exclusive on their own.
         full->setChecked(isNarrow == false);
@@ -763,6 +890,7 @@ void ScoreTabs::attachScoreEditor(int tabIndex, SongEditor* editor) {
     page->setCurrentIndex(1);
     tab.editor = editor;
     tab.fretboard->clearStaged(); // another file's score
+    tab.drumKit->clearStaged();
     tabs_->setTabText(tabIndex, toQString(editor->path().filename()) +
                                     (editor->isModified() ? QStringLiteral("*") : QString()));
 
@@ -771,7 +899,11 @@ void ScoreTabs::attachScoreEditor(int tabIndex, SongEditor* editor) {
         emit windowTitleChanged();
         emit actionsChanged();
     });
-    connect(editor, &SongEditor::saved, this, [this] { emit songPdfRequested(); });
+    connect(editor, &SongEditor::saved, this, [this] {
+        updateCloseButtons(); // a new score that is saved now belongs to the song
+        emit songPdfRequested();
+    });
+    updateCloseButtons();
     connect(editor, &SongEditor::reloadedFromDisk, this, [this, editor] {
         emit statusMessage(
             tr("%1 changed on disk and was reloaded.").arg(toQString(editor->path().filename())),
@@ -875,14 +1007,52 @@ void ScoreTabs::closeScoreTab(int tabIndex) {
     tabIndex = scoreTabIndex(name);
     if (tabIndex < 1)
         return; // gone while the question was open
-    // Still in the song: it stays closed until the reference goes and comes back.
-    if (song_) {
-        const auto references = zub::songbook::referencedFiles(song_->content());
-        if (std::ranges::find(references, name) != references.end())
-            dismissedScores_.insert(name);
+    // A score of the song has its tab: one that was saved from the question stays.
+    const auto scores = songScores();
+    const bool belongs = std::ranges::find(scores, name) != scores.end();
+    if (belongs && score && !score->isNew()) {
+        updateCloseButtons();
+        return;
     }
     dropScoreTab(tabIndex);
-    emit songPdfRequested(); // an unsaved score that was discarded must not stay in the PDF
+    if (belongs)
+        scoreSyncTimer_->start(); // its line could not be removed: shown as missing
+    emit songPdfRequested();      // an unsaved score that was discarded must not stay in the PDF
+}
+
+// The song's scores (songScores) always have their tabs, so there is nothing to close. Only a tab
+// that goes for good can be closed: a new score that was never saved (discarding it removes its
+// line from the song), and one of another song that this one no longer includes.
+void ScoreTabs::updateCloseButtons() {
+    const auto scores = songScores();
+    QTabBar* bar = tabs_->tabBar();
+    const auto side = static_cast<QTabBar::ButtonPosition>(
+        bar->style()->styleHint(QStyle::SH_TabBar_CloseButtonPosition, nullptr, bar));
+    for (std::size_t i = 0; i < scoreTabs_.size(); ++i) {
+        const ScoreTab& tab = scoreTabs_[i];
+        const int index = static_cast<int>(i) + 1;
+        const bool closable = tab.editor && (tab.editor->isNew() ||
+                                             std::ranges::find(scores, tab.name) == scores.end());
+        QWidget* button = bar->tabButton(index, side);
+        if (closable == (button != nullptr))
+            continue;
+        if (!closable) {
+            bar->setTabButton(index, side, nullptr);
+            button->deleteLater();
+            continue;
+        }
+        auto* close = new QToolButton(bar);
+        close->setObjectName(QStringLiteral("scoreTabClose"));
+        close->setIcon(QIcon::fromTheme(
+            QStringLiteral("tab-close"),
+            bar->style()->standardIcon(QStyle::SP_TitleBarCloseButton, nullptr, bar)));
+        close->setAutoRaise(true);
+        close->setFocusPolicy(Qt::NoFocus);
+        close->setToolTip(tr("Close this score: it is not saved yet, or the song does not use it"));
+        connect(close, &QToolButton::clicked, this,
+                [this, name = tab.name] { closeScoreTab(scoreTabIndex(name)); });
+        bar->setTabButton(index, side, close);
+    }
 }
 
 void ScoreTabs::removeScoreTabs() {
@@ -891,7 +1061,6 @@ void ScoreTabs::removeScoreTabs() {
     scorePreviewTimer_->stop();
     scoreRunner_->cancel();
     scorePreview_->clear();
-    dismissedScores_.clear();
     pdfStale_ = false;
     {
         const QSignalBlocker blocker(tabs_);
@@ -954,6 +1123,18 @@ std::optional<zub::scoreregion::Range> ScoreTabs::singleSelectedEvent(SongEditor
     return found;
 }
 
+// The input panel's switch names what it shows.
+void ScoreTabs::showInputName(bool drums) {
+    fretboardAction_->setText(drums ? tr("Drum Kit") : tr("Fretboard"));
+    fretboardAction_->setToolTip(
+        (drums ? tr("Show the drum kit: click drums to stage them, Insert (%1) writes them as a "
+                    "note or chord, Escape clears; double-click a drum inserts at once")
+               : tr("Show the fretboard: click frets to stage notes (one per string), Insert (%1) "
+                    "writes them as a note or chord, Escape clears; double-click a fret inserts "
+                    "at once"))
+            .arg(keyOf(insertStagedAction_)));
+}
+
 void ScoreTabs::updateFretboard() {
     fretboardTimer_->stop();
     if (onSongTab() || !song_)
@@ -966,24 +1147,36 @@ void ScoreTabs::updateFretboard() {
         return;
     // The score's own text decides the tuning; the song's lang and key the note names.
     const std::string text = tab.editor->editorText();
+    const std::size_t cursor = tab.editor->cursorByteOffset();
+    // Automatic: the drum kit in a drum staff, else the tuning of the staff at the cursor; the
+    // combo can force one.
+    using Choice = ScoreInputBar::TuningChoice;
+    const Choice choice = tab.inputBar->tuningChoice();
+    const bool drums = choice == Choice::Drums ||
+                       (choice == Choice::Automatic && zub::drums::drumsAt(text, cursor));
+    const auto clearStaged = [&tab] {
+        tab.fretboard->clearStaged();
+        tab.drumKit->clearStaged();
+    };
+    if (drums == tab.drumKit->isHidden()) {
+        clearStaged();
+        tab.replaceTarget.reset();
+        tab.fretboard->setVisible(!drums);
+        tab.drumKit->setVisible(drums);
+    }
+    showInputName(drums);
     const auto meta = zub::parseSong(song_->content());
     const bool german = meta && zub::score::germanNames(meta->value("lang"));
     const bool flats = meta && zub::fretboard::prefersFlats(meta->value("key"));
-    // Automatic: the tuning of the staff at the cursor; the combo can force one.
     zub::fretboard::Tuning tuning;
-    switch (tab.inputBar->tuningChoice()) {
-    case ScoreInputBar::TuningChoice::Guitar:
+    if (choice == Choice::Guitar)
         tuning = zub::fretboard::guitar();
-        break;
-    case ScoreInputBar::TuningChoice::Banjo:
+    else if (choice == Choice::Banjo)
         tuning = zub::fretboard::banjoOpenG();
-        break;
-    default:
-        tuning = zub::fretboard::tuningAt(text, tab.editor->cursorByteOffset()).tuning;
-        break;
-    }
-    if (tab.fretboard->tuning().open != tuning.open ||
-        tab.fretboard->tuning().shortString != tuning.shortString)
+    else
+        tuning = zub::fretboard::tuningAt(text, cursor).tuning;
+    if (!drums && (tab.fretboard->tuning().open != tuning.open ||
+                   tab.fretboard->tuning().shortString != tuning.shortString))
         tab.replaceTarget.reset(); // a new tuning clears the staging
     tab.fretboard->setTuning(tuning);
     tab.fretboard->setNaming(german, flats);
@@ -992,31 +1185,64 @@ void ScoreTabs::updateFretboard() {
     // shows nothing.
     const auto single = singleSelectedEvent(tab.editor);
     std::vector<zub::fretboard::Position> positions;
-    if (single)
-        positions = zub::fretboard::positionsOfEvent(tab.editor->editorText(), single->begin,
-                                                     single->end, tuning, german);
+    std::vector<std::string_view> pieces;
+    bool loaded = false; // the selection is something Insert can replace
+    if (single && drums) {
+        // In a bar of two voices: the drums of both at that moment, also none (a rest).
+        if (auto moment = zub::drums::namesOfMoment(text, single->begin, single->end)) {
+            pieces = std::move(*moment);
+            loaded = true;
+        } else {
+            pieces = zub::drums::namesOfEvent(text, single->begin, single->end);
+        }
+    } else if (single) {
+        positions =
+            zub::fretboard::positionsOfEvent(text, single->begin, single->end, tuning, german);
+    }
+    loaded = loaded || !positions.empty() || !pieces.empty();
     tab.fretboard->setMarked(positions);
-    if (single && !positions.empty()) {
+    tab.drumKit->setMarked(pieces);
+    if (loaded) {
         if (tab.replaceTarget != single) {
-            tab.fretboard->clearStaged();
+            clearStaged();
             for (const auto& position : positions)
                 tab.fretboard->stage(position.string, position.fret);
+            tab.drumKit->setStaged(pieces);
             tab.replaceTarget = single;
         }
     } else if (tab.replaceTarget) { // moved off the event the staging came from
-        tab.fretboard->clearStaged();
+        clearStaged();
         tab.replaceTarget.reset();
     }
     tab.inputBar->setReplaceMode(tab.replaceTarget.has_value());
     tab.inputBar->setDuration(toQString(tab.editor->effectiveDurationAtCursor()));
 }
 
-void ScoreTabs::insertStagedNotes(FretboardWidget* fretboard) {
+// What is staged on the tab's fretboard or drum kit as a note or a chord; empty for nothing.
+std::string ScoreTabs::stagedToken(const ScoreTab& tab) const {
+    if (!tab.drumKit->staged().empty())
+        return zub::drums::token(tab.drumKit->staged());
+    // From the lowest string (the highest number) to string 1, like the real scores.
+    const FretboardWidget& fretboard = *tab.fretboard;
+    auto positions = fretboard.staged();
+    std::ranges::sort(positions, std::greater<>{}, &zub::fretboard::Position::string);
+    std::string token;
+    for (const auto& position : positions) {
+        if (!token.empty())
+            token += ' ';
+        token += zub::fretboard::noteToken(fretboard.midiAt(position.string, position.fret),
+                                           position.string, fretboard.german(), fretboard.flats());
+    }
+    return positions.size() > 1 ? "<" + token + ">" : token;
+}
+
+void ScoreTabs::insertStagedNotes() {
     SongEditor* editor = currentEditor();
-    if (!editor || onSongTab() || fretboard->staged().empty())
+    if (!editor || onSongTab())
         return;
     ScoreTab& tab = scoreTabs_[static_cast<std::size_t>(tabs_->currentIndex() - 1)];
-    if (tab.fretboard != fretboard)
+    const std::string token = stagedToken(tab);
+    if (token.empty())
         return;
     const auto target = tab.replaceTarget;
     const bool replacing = target && singleSelectedEvent(editor) == target;
@@ -1024,22 +1250,21 @@ void ScoreTabs::insertStagedNotes(FretboardWidget* fretboard) {
         emit statusMessage(tr("The cursor is in a comment."), 5000);
         return;
     }
-    // From the lowest string (the highest number) to string 1, like the real scores.
-    auto positions = fretboard->staged();
-    std::ranges::sort(positions, std::greater<>{}, &zub::fretboard::Position::string);
-    std::vector<std::string> tokens;
-    for (const auto& position : positions)
-        tokens.push_back(
-            zub::fretboard::noteToken(fretboard->midiAt(position.string, position.fret),
-                                      position.string, fretboard->german(), fretboard->flats()));
-    std::string token = tokens.front();
-    if (tokens.size() > 1) {
-        token = "<";
-        for (std::size_t i = 0; i < tokens.size(); ++i)
-            token += (i ? " " : "") + tokens[i];
-        token += ">";
-    }
     if (replacing) {
+        // Drums in a bar of two voices: each goes into its own voice at that moment.
+        if (const auto& names = tab.drumKit->staged(); !names.empty()) {
+            const auto edit = zub::drums::setMoment(editor->editorText(), target->begin,
+                                                    target->end, names, drumVoiceRule());
+            if (edit) {
+                if (!editor->replaceScoreText(edit->text, edit->selection.begin,
+                                              edit->selection.end))
+                    return;
+                tab.replaceTarget = edit->selection;
+                editor->textEdit()->setFocus();
+                updateFretboard();
+                return;
+            }
+        }
         // Only the notes change; the length, ties and articulations of the event stay.
         const auto replacement =
             zub::fretboard::replacePitches(editor->editorText(), target->begin, target->end, token);
@@ -1058,7 +1283,8 @@ void ScoreTabs::insertStagedNotes(FretboardWidget* fretboard) {
         return;
     }
     editor->insertScoreNote(token, toStdString(tab.inputBar->duration()));
-    fretboard->clearStaged();
+    tab.fretboard->clearStaged();
+    tab.drumKit->clearStaged();
     editor->textEdit()->setFocus();
     updateFretboard(); // now: the next input must see the new cursor and text
 }
@@ -1145,10 +1371,13 @@ void ScoreTabs::showStaves(SongEditor* editor, const std::string& name) {
             info.label = toQString(staff.name);
         else if (tab && staff.tuning.find("banjo") != std::string::npos)
             info.label = tr("Staff %1 (banjo tab)").arg(number);
+        else if (staff.drums())
+            info.label = tr("Staff %1 (drums)").arg(number);
         else if (tab)
             info.label = tr("Staff %1 (tab)").arg(number);
         else
             info.label = tr("Staff %1").arg(number);
+        info.drums = staff.drums();
         info.fileInstrument =
             staff.twelveString ? tr("12-string guitar") : toQString(staff.instrument);
         infos.append(info);
@@ -1199,8 +1428,9 @@ void ScoreTabs::updateSoundAvailability() {
     scorePreview_->setPlaybackAvailable(reason.isEmpty(), reason);
     if (soundAction_) {
         soundAction_->setEnabled(tools.available());
-        soundAction_->setToolTip(tools.available() ? tr("Play the note when a fret is clicked")
-                                                   : tools.missingHint());
+        soundAction_->setToolTip(tools.available()
+                                     ? tr("Play the note when a fret or a drum is clicked")
+                                     : tools.missingHint());
     }
 }
 
@@ -1563,6 +1793,11 @@ void ScoreTabs::showSounding(double seconds) {
     }
 }
 
+void ScoreTabs::soundDrum(int key) {
+    if (soundAction_->isChecked() && soundAction_->isEnabled())
+        noteSounds_->playDrum(findSoundTools(), key);
+}
+
 void ScoreTabs::soundFret(FretboardWidget* fretboard, int string, int fret) {
     if (!soundAction_->isChecked() || !soundAction_->isEnabled())
         return;
@@ -1670,18 +1905,120 @@ void ScoreTabs::indexScoreEvents() {
 
 void ScoreTabs::updateRegionActions() {
     SongEditor* editor = currentEditor();
-    const bool enabled = editor && !onSongTab() && !editor->textEdit()->isReadOnly() &&
-                         editor->selectedByteRange().has_value();
-    for (QAction* action : regionActions_)
-        action->setEnabled(enabled);
+    const auto selection = editor && !onSongTab() && !editor->textEdit()->isReadOnly()
+                               ? editor->selectedByteRange()
+                               : std::nullopt;
+    // Only what means something for the selected notes: a drum has no slur, slide or strum.
+    const std::string text = selection ? editor->editorText() : std::string();
+    const bool drums = selection && zub::drums::drumsAt(text, selection->first);
+    for (QAction* action : regionActions_) {
+        action->setEnabled(selection.has_value());
+        if (action->objectName() == QStringLiteral("SplitVoices") ||
+            action->objectName() == QStringLiteral("GhostNote") ||
+            action->objectName() == QStringLiteral("Flam"))
+            action->setVisible(drums);
+        else if (action->objectName() == QStringLiteral("JoinVoices"))
+            action->setVisible(
+                drums && zub::drums::touchesTwoVoices(text, {selection->first, selection->second}));
+        else if (action->objectName() != QStringLiteral("Repeat"))
+            action->setVisible(!drums);
+    }
     for (const ScoreTab& tab : scoreTabs_) {
         if (tab.regionBar)
             tab.regionBar->setCurrentIndex(regionHasSelection() ? 1 : 0);
     }
 }
 
+void ScoreTabs::toggleDrumMark(bool flam) {
+    SongEditor* editor = currentEditor();
+    if (!editor || onSongTab())
+        return;
+    const auto selection = editor->selectedByteRange();
+    if (!selection)
+        return;
+    const std::string text = editor->editorText();
+    const zub::scoreregion::Range range{selection->first, selection->second};
+    const auto result =
+        flam ? zub::drums::toggleFlams(text, range) : zub::drums::toggleGhosts(text, range);
+    if (result)
+        editor->replaceScoreText(result->text, result->selection.begin, result->selection.end);
+    else
+        emit statusMessage(tr("Select a snare, a tom or a single drum note first."), 6000);
+    updateRegionActions();
+}
+
+void ScoreTabs::joinDrumVoices() {
+    SongEditor* editor = currentEditor();
+    if (!editor || onSongTab())
+        return;
+    const auto selection = editor->selectedByteRange();
+    if (!selection)
+        return;
+    const auto result =
+        zub::drums::joinVoices(editor->editorText(), {selection->first, selection->second});
+    if (result.bars > 0)
+        editor->replaceScoreText(result.text, result.selection.begin, result.selection.end);
+    if (result.skipped > 0)
+        emit statusMessage(tr("%n passage(s) not joined: both voices must fill the same bars with "
+                              "plain drum notes.",
+                              nullptr, result.skipped),
+                           8000);
+    updateRegionActions();
+}
+
+void ScoreTabs::tidyScore() {
+    SongEditor* editor = currentEditor();
+    if (!editor || onSongTab() || editor->textEdit()->isReadOnly())
+        return;
+    const std::string text = editor->editorText();
+    const auto tidy = zub::score::format(text);
+    if (!tidy) {
+        emit statusMessage(tr("Not tidied: the score could not be read. Do its { } and << >> "
+                              "match?"),
+                           8000);
+        return;
+    }
+    if (*tidy == text) {
+        emit statusMessage(tr("The score is tidy already."), 5000);
+        return;
+    }
+    // The cursor and the selection stay at their notes.
+    const std::size_t cursor = editor->cursorByteOffset();
+    const auto [begin, end] = editor->selectedByteRange().value_or(std::pair{cursor, cursor});
+    const std::size_t newBegin = zub::score::formattedPosition(text, *tidy, begin);
+    const std::size_t newEnd =
+        begin == end ? newBegin : zub::score::formattedPosition(text, *tidy, end, true);
+    if (editor->replaceScoreText(*tidy, newBegin, newEnd))
+        emit statusMessage(tr("Tidied: only spaces and line breaks changed. Save to keep it."),
+                           8000);
+}
+
+void ScoreTabs::splitDrumVoices() {
+    SongEditor* editor = currentEditor();
+    if (!editor || onSongTab())
+        return;
+    const auto selection = editor->selectedByteRange();
+    if (!selection)
+        return;
+    const std::string text = editor->editorText();
+    const auto result =
+        zub::drums::splitVoices(text, {selection->first, selection->second}, drumVoiceRule());
+    if (result.text != text)
+        editor->replaceScoreText(result.text, result.selection.begin, result.selection.end);
+    if (result.skipped > 0)
+        emit statusMessage(tr("%n passage(s) not split: only whole bars of plain drum notes can "
+                              "be, without slurs or tuplets.",
+                              nullptr, result.skipped),
+                           8000);
+    else if (result.bars == 0)
+        emit statusMessage(tr("Nothing to split: the drums in each bar belong to one voice."),
+                           6000);
+    updateRegionActions();
+}
+
 bool ScoreTabs::regionHasSelection() const {
-    return !regionActions_.isEmpty() && regionActions_.first()->isEnabled();
+    // Any of them: a hidden action counts as disabled.
+    return std::ranges::any_of(regionActions_, &QAction::isEnabled);
 }
 
 // The window's actions for the shown score tab: Insert/Clear Staged Notes while something is
@@ -1692,7 +2029,8 @@ void ScoreTabs::updateKeyActions() {
     bool staged = false;
     if (onScore) {
         const ScoreTab& tab = scoreTabs_[static_cast<std::size_t>(index - 1)];
-        staged = tab.editor && !tab.fretboard->staged().empty() && fretboardAction_->isChecked();
+        staged = tab.editor && fretboardAction_->isChecked() &&
+                 !(tab.fretboard->staged().empty() && tab.drumKit->staged().empty());
     }
     insertStagedAction_->setEnabled(staged);
     clearStagedAction_->setEnabled(staged);
@@ -1980,11 +2318,16 @@ void ScoreTabs::newScore() {
     part->setPlaceholderText(tr("e.g. Intro, Solo, Verse"));
     part->setToolTip(tr("The score's file is the song's file name followed by the part name. "
                         "Leave it empty for the song's only score."));
+    auto* instrument = new QComboBox;
+    instrument->setObjectName(QStringLiteral("newScoreInstrument"));
+    instrument->addItem(tr("Guitar (tablature)"));
+    instrument->addItem(tr("Drums"));
     auto* fileLabel = new QLabel;
     fileLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     auto* layout = new QFormLayout(&dialog);
     layout->addRow(tr("Part name:"), part);
+    layout->addRow(tr("Instrument:"), instrument);
     layout->addRow(fileLabel);
     layout->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -2024,7 +2367,9 @@ void ScoreTabs::newScore() {
     const std::string name = folder + file;
 
     auto* score = new SongEditor(newScorePath(name), repository_, nullptr, SongEditor::Kind::Score);
-    const auto skeleton = zub::score::newScore();
+    const auto skeleton =
+        zub::score::newScore(instrument->currentIndex() == 1 ? zub::score::NewScoreKind::Drums
+                                                             : zub::score::NewScoreKind::Guitar);
     score->openNew(skeleton.text);
     score->setCursorByteOffset(skeleton.cursor);
 
@@ -2045,7 +2390,6 @@ void ScoreTabs::newScore() {
     cursor.endEditBlock();
     edit->setTextCursor(cursor);
 
-    dismissedScores_.erase(name);
     addScoreTab(name, score);
     tabs_->setCurrentIndex(scoreTabIndex(name));
     score->textEdit()->setFocus();

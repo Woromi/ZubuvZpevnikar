@@ -57,17 +57,20 @@ std::optional<fs::path> findSoundfont(const std::vector<fs::path>& candidates) {
     return std::nullopt;
 }
 
-std::string noteFile(int program, int pitch, int durationMs) {
+namespace {
+
+// One note of `program` on `channel` (0-based), see noteFile.
+std::string oneNote(int channel, int program, int pitch, int durationMs) {
     program = std::clamp(program, 0, 127);
     pitch = std::clamp(pitch, 0, 127);
     durationMs = std::max(durationMs, 1);
 
     std::string track;
     appendBytes(track, {0x00, 0xff, 0x51, 0x03, 0x0f, 0x42, 0x40}); // 1,000,000 us per quarter
-    appendBytes(track, {0x00, 0xc0, program});                      // program change
-    appendBytes(track, {0x00, 0x90, pitch, 100});                   // note on
+    appendBytes(track, {0x00, 0xc0 | channel, program});            // program change
+    appendBytes(track, {0x00, 0x90 | channel, pitch, 100});         // note on
     appendVlq(track, static_cast<unsigned>(durationMs));
-    appendBytes(track, {0x80, pitch, 0}); // note off
+    appendBytes(track, {0x80 | channel, pitch, 0}); // note off
     appendVlq(track, tailMs);
     appendBytes(track, {0xff, 0x2f, 0x00}); // end of track
 
@@ -79,6 +82,16 @@ std::string noteFile(int program, int pitch, int durationMs) {
                        static_cast<int>((size >> 8) & 0xff), static_cast<int>(size & 0xff)});
     file += track;
     return file;
+}
+
+} // namespace
+
+std::string noteFile(int program, int pitch, int durationMs) {
+    return oneNote(0, program, pitch, durationMs);
+}
+
+std::string drumFile(int key, int durationMs) {
+    return oneNote(9, 0, key, durationMs); // channel 10: the percussion
 }
 
 namespace {

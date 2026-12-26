@@ -28,6 +28,8 @@ public:
     // `program`: General MIDI program (0-based), `pitch`: MIDI note number.
     // `amp`: the note is distorted like the score playback's Distortion (amp).
     void play(const SoundTools& tools, int program, int pitch, bool amp = false);
+    // The sound of a drum (zub::midi::drumFile): `key` is its General MIDI percussion key.
+    void playDrum(const SoundTools& tools, int key);
     // The sound file of a note, for tests; empty before the first play() with these tools.
     std::filesystem::path fileOf(int program, int pitch, bool amp = false) const;
 
@@ -39,6 +41,7 @@ private:
         int program = 0;
         int pitch = 0;
         bool amp = false;
+        bool drum = false; // `pitch` is a percussion key
         bool operator==(const Note&) const = default;
     };
     // The note being rendered with the paths it was started with.
@@ -47,6 +50,8 @@ private:
         std::filesystem::path temp; // fluidsynth writes here
         std::filesystem::path wav;  // moved here when it is complete
     };
+    std::filesystem::path fileOf(const Note& note) const;
+    void playNote(const SoundTools& tools, const Note& note);
     void renderNext();
     void killTree();
     void playFile(const std::filesystem::path& wav);

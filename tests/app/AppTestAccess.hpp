@@ -159,8 +159,8 @@ struct AppTestAccess {
                          bool wholeScore) {
         w.scores_->scoreKey(command, extend, wholeScore);
     }
-    static void insertStagedNotes(MainWindow& w, FretboardWidget* fretboard) {
-        w.scores_->insertStagedNotes(fretboard);
+    static void insertStagedNotes(MainWindow& w) {
+        w.scores_->insertStagedNotes();
     }
     static void newScore(MainWindow& w) { w.scores_->newScore(); }
 

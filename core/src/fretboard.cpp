@@ -383,11 +383,15 @@ std::optional<Replacement> replacePitches(std::string_view text, std::size_t eve
             return std::nullopt;
     } else {
         const auto slash = token.rfind('\\');
-        if (slash == std::string_view::npos || slash == 0 || slash + 1 >= token.size() ||
-            !std::ranges::all_of(token.substr(slash + 1), isDigit))
+        if (drums::isDrumName(token)) {
+            pitchPart = token; // `bd`: no string
+        } else if (slash == std::string_view::npos || slash == 0 || slash + 1 >= token.size() ||
+                   !std::ranges::all_of(token.substr(slash + 1), isDigit)) {
             return std::nullopt;
-        pitchPart = token.substr(0, slash);
-        stringPart = token.substr(slash);
+        } else {
+            pitchPart = token.substr(0, slash);
+            stringPart = token.substr(slash);
+        }
     }
     const auto events = scan(text, Names::Any);
     const Event* e = eventSpanning(events, eventBegin, eventEnd);

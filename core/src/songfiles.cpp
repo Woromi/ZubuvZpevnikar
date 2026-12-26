@@ -64,28 +64,31 @@ bool plainFolderName(std::string_view name) {
 
 } // namespace
 
-std::vector<fs::path> ownScores(const fs::path& songbookRoot, const fs::path& songPath,
-                                std::string_view songText) {
+std::vector<fs::path> ownScores(const fs::path& songbookRoot, const fs::path& songPath) {
     std::vector<fs::path> scores;
-    const auto collection = collectionOf(songbookRoot, songPath);
-    if (!collection)
+    if (!collectionOf(songbookRoot, songPath))
         return scores;
-    const fs::path collectionDir = songbookRoot / "songs" / fromUtf8(*collection);
-    for (const auto& target : songbook::referencedFiles(songText)) {
-        const auto resolved = songbook::resolveScoreReference(target);
-        if (!resolved)
+    const std::u8string own = songPath.stem().u8string();
+    std::vector<std::u8string> longer; // the folder's other songs whose names begin with this one
+    std::error_code ec;
+    for (fs::directory_iterator it(songPath.parent_path(), ec), end; !ec && it != end;
+         it.increment(ec)) {
+        const fs::path& file = it->path();
+        const std::u8string stem = file.stem().u8string();
+        std::error_code typeError;
+        if (!stem.starts_with(own) || !it->is_regular_file(typeError))
             continue;
-        const fs::path score = collectionDir / fromUtf8(*resolved);
-        // Named after the song (<SongFileName><PartName>.ly): a score another song of the
-        // folder shares is not this one's to move or delete.
-        const auto name = score.filename().u8string();
-        const auto stem = songPath.stem().u8string();
-        std::error_code ec;
-        if (score.parent_path().lexically_normal() == songPath.parent_path().lexically_normal() &&
-            name.starts_with(stem) && fs::is_regular_file(score, ec) &&
-            std::ranges::find(scores, score) == scores.end())
-            scores.push_back(score);
+        if (file.extension() == ".ly")
+            scores.push_back(file);
+        else if (file.extension() == ".tex" && stem.size() > own.size())
+            longer.push_back(stem);
     }
+    std::erase_if(scores, [&longer](const fs::path& score) {
+        return std::ranges::any_of(longer, [stem = score.stem().u8string()](const auto& song) {
+            return stem.starts_with(song);
+        });
+    });
+    std::ranges::sort(scores);
     return scores;
 }
 
@@ -155,7 +158,7 @@ std::expected<MovePlan, std::string> planMove(const fs::path& songbookRoot,
     plan.newName = std::string(folder) + "/" + title;
     const fs::path newDir = collectionDir / fromUtf8(folder);
     plan.files.push_back({songPath, newDir / songPath.filename()});
-    for (const auto& score : ownScores(songbookRoot, songPath, songText))
+    for (const auto& score : ownScores(songbookRoot, songPath))
         plan.files.push_back({score, newDir / score.filename()});
     for (const Rename& rename : plan.files) {
         std::error_code ec;

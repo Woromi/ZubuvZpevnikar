@@ -155,6 +155,8 @@ public:
     // Replaces the whole editor text by `text` (LF line ends) as ONE undo step; only the differing
     // middle is edited, so the cursor and scroll stay. False in a read-only editor (Kind::Score only).
     bool replaceScoreText(const std::string& text);
+    // The whole score becomes `text` (one undo step) with [selectBegin, selectEnd) of it selected.
+    bool replaceScoreText(const std::string& text, std::size_t selectBegin, std::size_t selectEnd);
     // Replaces [begin, end) of the editor text by `text` as ONE undo step (cursor and scroll stay,
     // nothing else changes), then selects [selectBegin, selectEnd) of the NEW text. False in a
     // read-only editor (Kind::Score only).

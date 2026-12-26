@@ -1,5 +1,6 @@
 // Playback of scores: the MIDI score LilyPond builds (see zub::score::midiScore).
 #include "scorescan.hpp"
+#include "zub/core/drums.hpp"
 #include "zub/core/fretboard.hpp"
 #include "zub/core/midi.hpp"
 #include "zub/core/score.hpp"
@@ -194,6 +195,11 @@ MusicSpan musicAt(std::string_view text, std::size_t at) {
             ++end;
         const std::string_view word = text.substr(at + 1, end - at - 1);
         span.end = end;
+        if (word == "drummode") {
+            const std::size_t open = skipSpace(text, end);
+            if (open < text.size() && text[open] == '{')
+                return musicAt(text, open);
+        }
         if (word == "relative" || word == "transpose" || word == "fixed" ||
             word == "transposition" || word == "absolute") {
             // The arguments are pitches (`c'`, `d ees`): up to the music itself.
@@ -307,7 +313,7 @@ std::vector<zub::score::Staff> findStaves(std::string_view text) {
             while (typeEnd < text.size() && isLetter(text[typeEnd]))
                 ++typeEnd;
             const std::string_view type = text.substr(typeBegin, typeEnd - typeBegin);
-            if (type != "Staff" && type != "TabStaff")
+            if (type != "Staff" && type != "TabStaff" && type != "DrumStaff")
                 return proceed;
             zub::score::Staff staff;
             staff.type = std::string(type);
@@ -389,10 +395,11 @@ std::string applyStaffChoices(std::string_view music, const zub::score::MidiOpti
         const std::string_view id = i < options.staffInstruments.size()
                                         ? std::string_view(options.staffInstruments[i])
                                         : "";
-        const bool amp = chosenAmp(id);
+        // A drum staff plays the drums, whatever is chosen: any other instrument is no drum kit.
+        const bool amp = !staff.drums() && chosenAmp(id);
         const bool muted = (options.sounding == Sounding::AmpOnly && !amp) ||
                            (options.sounding == Sounding::WithoutAmp && amp);
-        std::string name = muted ? std::string() : chosenName(id);
+        std::string name = muted || staff.drums() ? std::string() : chosenName(id);
         // "Automatic" in a score with several staves: a tab staff that sets nothing plays the
         // banjo when its own tuning is the banjo's, else the guitar (the whole-score guess says
         // banjo for all of them as soon as one staff has the banjo tuning).
@@ -660,6 +667,12 @@ std::string markBends(std::string_view music) {
             return proceed;
         },
         [](std::size_t, char) { return true; });
+    // A drum's grace note is a flam, no bend, and its staff must keep the drums' channel.
+    std::erase_if(inserts, [blocks = drums::drumBlocks(music)](const auto& insert) {
+        return std::ranges::any_of(blocks, [&](const auto& block) {
+            return block.first <= insert.first && insert.first <= block.second;
+        });
+    });
     std::ranges::stable_sort(inserts, {}, &std::pair<std::size_t, std::string>::first);
     std::string out;
     std::size_t copied = 0;
@@ -804,6 +817,8 @@ std::optional<songedit::Change> writeStaffInstrument(std::string_view text, std:
     if (staffIndex >= all.size())
         return std::nullopt;
     const Staff& staff = all[staffIndex];
+    if (staff.drums())
+        return std::nullopt;
     std::size_t begin = staff.setBegin != none ? staff.setBegin : staff.withBegin;
     std::size_t end = staff.setBegin != none ? staff.setEnd : staff.withEnd;
     std::string replacement(gmName);
@@ -939,6 +954,7 @@ std::optional<std::string> midiScore(std::string_view text, const MidiOptions& o
             : "\n  \\layout {\n    \\context { \\Score skipTypesetting = ##t }\n"
               "    \\context { \\Voice \\consists \\zubNoteLogger }\n"
               "    \\context { \\TabVoice \\consists \\zubNoteLogger }\n"
+              "    \\context { \\DrumVoice \\consists \\zubNoteLogger }\n"
               "    \\context { \\ChordNames \\consists \\zubNoteLogger }\n"
               "    \\context { \\Devnull \\consists \\zubNoteLogger }\n"
               "    \\context { \\Lyrics \\consists \\zubNoteLogger }\n  }";

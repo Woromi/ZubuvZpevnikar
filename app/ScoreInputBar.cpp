@@ -62,14 +62,16 @@ ScoreInputBar::ScoreInputBar(QWidget* parent)
     layout->addWidget(rest);
     layout->addWidget(bar);
     layout->addStretch();
-    layout->addWidget(new QLabel(tr("Tuning:")));
+    layout->addWidget(new QLabel(tr("Instrument:")));
     tuning_ = new QComboBox;
     tuning_->setObjectName(QStringLiteral("scoreTuning"));
     tuning_->addItem(tr("Automatic"));
     tuning_->addItem(tr("Guitar"));
     tuning_->addItem(tr("Banjo (open G)"));
-    tuning_->setToolTip(tr("Automatic follows the staff at the cursor (its stringTunings); Guitar "
-                           "or Banjo force the fretboard's tuning for this score."));
+    tuning_->addItem(tr("Drums"));
+    tuning_->setToolTip(tr("Automatic follows the staff at the cursor: the drum kit in a drum "
+                           "staff, else the fretboard in the staff's tuning. The others force one "
+                           "for this score."));
     layout->addWidget(tuning_);
 
     connect(group_, &QButtonGroup::idClicked, this, [this] { onPicked(); });
@@ -110,15 +112,15 @@ void ScoreInputBar::showInsertTip() {
     const QString clearKey =
         clearKey_.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(clearKey_);
     if (replace_)
-        insert_->setToolTip(tr("Replace the selected note or chord by the staged fretboard notes; "
-                               "its length and articulations stay%1. Double-clicking a fret "
+        insert_->setToolTip(tr("Replace the selected note or chord by the staged notes; its "
+                               "length and articulations stay%1. Double-clicking a fret or a drum "
                                "stages it and replaces at once.")
                                 .arg(insertKey));
     else
-        insert_->setToolTip(tr("Insert the staged fretboard notes at the cursor, as a note or a "
-                               "chord%1. Double-clicking a fret stages it and inserts at once.")
+        insert_->setToolTip(tr("Insert the staged notes at the cursor, as a note or a chord%1. "
+                               "Double-clicking a fret or a drum stages it and inserts at once.")
                                 .arg(insertKey));
-    clear_->setToolTip(tr("Remove the staged fretboard notes%1").arg(clearKey));
+    clear_->setToolTip(tr("Remove the staged notes%1").arg(clearKey));
 }
 
 void ScoreInputBar::onPicked() {

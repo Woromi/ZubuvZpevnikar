@@ -11,14 +11,12 @@
 // writes the songbooks (zub::bookfile, byte-exact).
 namespace zub::songfiles {
 
-// The scores that are the song's own: the targets of its \lilypondfile / \narrowlilypondfile
-// (songbook::resolveScoreReference) that exist in the song's own folder
-// (songs/<collection>/<Artist>/) and are named after it (<SongFileName><PartName>.ly). A score
-// of another folder, or of another song of the folder, is not its own. In the order the song
-// references them.
+// The scores that are the song's own: the files beside it (songs/<collection>/<Artist>/) that are
+// named after it (<SongFileName><PartName>.ly), whether the song includes them or not. Where the
+// names of several songs of the folder fit (Zuzana, ZuzanaII), a score is the one's with the
+// longest name. Sorted by name; none for a song that is not in a collection.
 std::vector<std::filesystem::path> ownScores(const std::filesystem::path& songbookRoot,
-                                             const std::filesystem::path& songPath,
-                                             std::string_view songText);
+                                             const std::filesystem::path& songPath);
 
 // `bookText` with every `\input{oldName}` (spaces inside the braces allowed) renamed to
 // `\input{newName}`, commented-out ones too (`% \input{X}` keeps a taken-out song's place);

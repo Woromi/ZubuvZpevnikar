@@ -210,6 +210,23 @@
     </message>
 </context>
 <context>
+    <name>ScoreTabs</name>
+    <message numerus="yes">
+        <source>%n passage(s) not joined: both voices must fill the same bars with plain drum notes.</source>
+        <translation>
+            <numerusform>%n passage not joined: both voices must fill the same bars with plain drum notes.</numerusform>
+            <numerusform>%n passages not joined: both voices must fill the same bars with plain drum notes.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n passage(s) not split: only whole bars of plain drum notes can be, without slurs or tuplets.</source>
+        <translation>
+            <numerusform>%n passage not split: only whole bars of plain drum notes can be, without slurs or tuplets.</numerusform>
+            <numerusform>%n passages not split: only whole bars of plain drum notes can be, without slurs or tuplets.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ShrinkDialog</name>
     <message numerus="yes">
         <source>fits (%n page(s))</source>

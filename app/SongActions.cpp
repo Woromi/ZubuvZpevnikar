@@ -40,9 +40,15 @@ SongActions::SongActions(QWidget* window, Hooks hooks)
     connect(converterRunner_, &ConverterRunner::finished, this, &SongActions::onConverterFinished);
 
     tidyAction_ = new QAction(QIcon::fromTheme(QStringLiteral("tools-wizard")), tr("Tidy"), this);
-    tidyAction_->setToolTip(tr(
-        "Tidy the song with chords_converter: repeated choruses, chord positions (one undo step)"));
-    connect(tidyAction_, &QAction::triggered, this, [this] { startTidy(); });
+    tidyAction_->setToolTip(tr("Tidy the song with chords_converter: repeated choruses, chord "
+                               "positions. On a score's tab: its indentation and spaces, each bar "
+                               "of drums on its own line (one undo step)"));
+    connect(tidyAction_, &QAction::triggered, this, [this] {
+        if (scoreTab_)
+            emit scoreTidyRequested();
+        else
+            startTidy();
+    });
 
     makeSmallerAction_ =
         new QAction(QIcon::fromTheme(QStringLiteral("zoom-out")), tr("Make Smaller…"), this);
@@ -100,7 +106,8 @@ bool SongActions::approveBuild(SongEditor* editor, const std::string& content, b
     return hooks_.approveBuild(editor, content, askUser, yesText, noText);
 }
 
-void SongActions::updateEnabled(bool songTab) {
+void SongActions::updateEnabled(bool songTab, bool scoreTab) {
+    scoreTab_ = scoreTab;
     if (!song_) {
         for (QAction* action : {tidyAction_, makeSmallerAction_, joinLinesAction_, checkAction_})
             action->setEnabled(false);
@@ -113,7 +120,7 @@ void SongActions::updateEnabled(bool songTab) {
                       runKind_ != RunKind::Fit;
     const bool converterFree =
         songTab && !song_->textEdit()->isReadOnly() && !busy && !hooks_.findConverter().empty();
-    tidyAction_->setEnabled(converterFree);
+    tidyAction_->setEnabled(converterFree || scoreTab); // a score needs no converter
     for (QAction* action : {makeSmallerAction_, joinLinesAction_})
         action->setEnabled(converterFree && !songbookRoot_.empty());
     checkAction_->setEnabled(converterFree); // check needs no songbook

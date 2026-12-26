@@ -58,7 +58,8 @@ public:
     QAction* checkAction() const { return checkAction_; }
     // Enables the actions: the song's text is editable, the converter found, none running.
     // `songTab`: the song's own tab is the current one.
-    void updateEnabled(bool songTab);
+    // `scoreTab`: an editable score's is; only Tidy works there (scoreTidyRequested).
+    void updateEnabled(bool songTab, bool scoreTab);
 
     // Tidy the open song (chords_converter tidy, one undo step); `note` ends the status message.
     void startTidy(const QString& note = {});
@@ -93,6 +94,7 @@ public:
     void offerKey(SongEditor* editor);
 
 signals:
+    void scoreTidyRequested(); // Tidy on a score's tab
     void statusMessage(const QString& text, int timeoutMs);
     void statusCleared();
     // The song's text should become this (one undo step).
@@ -164,6 +166,7 @@ private:
     bool measureAfterApply_ = false; // measure the text again once the proposals are applied
     bool applyRestructures_ = false; // the proposals being applied make a part a chorus: Tidy after
     QAction* tidyAction_ = nullptr;
+    bool scoreTab_ = false; // Tidy is the score's (updateEnabled)
     QAction* makeSmallerAction_ = nullptr;
     QAction* joinLinesAction_ = nullptr;
     QAction* checkAction_ = nullptr;

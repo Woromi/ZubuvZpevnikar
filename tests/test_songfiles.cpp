@@ -40,7 +40,7 @@ const std::string song = "\\beginsong{Falling Slowly}[by={Glen Hansard, Markéta
 
 } // namespace
 
-TEST_CASE("songfiles: a song's own scores are the referenced ones in its folder", "[songfiles]") {
+TEST_CASE("songfiles: a song's own scores are those named after it in its folder", "[songfiles]") {
     TempLibrary lib;
     const auto dir = lib.root / "songs/chords/GlenHansardAndMarketaIrglova";
     lib.write("songs/chords/GlenHansardAndMarketaIrglova/FallingSlowly.tex", song);
@@ -50,10 +50,20 @@ TEST_CASE("songfiles: a song's own scores are the referenced ones in its folder"
     lib.write("songs/chords/Other/Shared.ly", "{ c }"); // another song's: not its own
     // A score of the same folder named after another song: not this song's to move or delete.
     lib.write("songs/chords/GlenHansardAndMarketaIrglova/Once.ly", "{ c }");
-    const auto scores = sf::ownScores(lib.root, dir / "FallingSlowly.tex", song);
-    REQUIRE(scores.size() == 2);
-    CHECK(scores[0] == dir / "FallingSlowlyIntro.ly");
-    CHECK(scores[1] == dir / "FallingSlowlyOutro.ly"); // ".ly" added, spaces trimmed
+    // Named after it but not included by the song: its own all the same.
+    lib.write("songs/chords/GlenHansardAndMarketaIrglova/FallingSlowlyDraft.ly", "{ c }");
+    // Another song whose name begins with this one's has its own scores.
+    lib.write("songs/chords/GlenHansardAndMarketaIrglova/FallingSlowlyAgain.tex", song);
+    lib.write("songs/chords/GlenHansardAndMarketaIrglova/FallingSlowlyAgainIntro.ly", "{ c }");
+    using Paths = std::vector<fs::path>;
+    CHECK(sf::ownScores(lib.root, dir / "FallingSlowly.tex") ==
+          Paths{dir / "FallingSlowlyDraft.ly", dir / "FallingSlowlyIntro.ly",
+                dir / "FallingSlowlyOutro.ly"});
+    CHECK(sf::ownScores(lib.root, dir / "FallingSlowlyAgain.tex") ==
+          Paths{dir / "FallingSlowlyAgainIntro.ly"});
+    CHECK(sf::ownScores(lib.root, dir / "Nothing.tex").empty());
+    CHECK(sf::ownScores(lib.root, lib.root / "songs/chords/NoFolder/X.tex").empty());
+    CHECK(sf::ownScores(lib.root, lib.root / "elsewhere/FallingSlowly.tex").empty());
 }
 
 TEST_CASE("songfiles: a move plan renames the song and its scores", "[songfiles]") {

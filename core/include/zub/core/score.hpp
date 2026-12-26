@@ -182,10 +182,10 @@ bool hasHiddenMelody(std::string_view text);
 inline constexpr std::size_t noPosition = static_cast<std::size_t>(-1);
 
 // A `\new Staff` or `\new TabStaff` of the first \score block (other contexts, such as ChordNames,
-// Lyrics or Dynamics, are no staves; RhythmicStaff and DrumStaff are skipped). All offsets are byte
+// Lyrics or Dynamics, are no staves; RhythmicStaff is skipped). All offsets are byte
 // offsets into the text given to staves().
 struct Staff {
-    std::string type;        // "Staff" or "TabStaff"
+    std::string type;        // "Staff", "TabStaff" or "DrumStaff"
     std::string name;        // `\new Staff = "name"`; empty without
     std::string instrument;  // the General MIDI name the file sets, empty if none: the first
                              // `\set Staff.midiInstrument = "..."` directly in the staff's music,
@@ -205,6 +205,8 @@ struct Staff {
     // The file's instrument is the steel guitar with twelveStringComment after it on its line:
     // this app's 12-string guitar (General MIDI has none; other programs play the steel guitar).
     bool twelveString = false;
+    // Drums: always the drum kit's sounds, no instrument to choose or save.
+    bool drums() const { return type == "DrumStaff"; }
 };
 
 // The comment that marks a saved 12-string guitar (saveStaffInstrument with `twelveString`).
@@ -220,7 +222,8 @@ std::vector<Staff> staves(std::string_view text);
 // `\set Staff.midiInstrument = "<name>"` goes right after the `{` that opens the staff's music
 // (own line, indented like the next line, in the file's line ending; or inline when the brace has
 // code behind it). Everything else is byte-exact. The change's cursor is behind the name. Nullopt
-// when there is no such staff, `gmName` is not one of zub::midi::instruments() names, or the
+// when there is no such staff or it is a drum staff, `gmName` is not one of
+// zub::midi::instruments() names, or the
 // staff's music is a bare variable. `twelveString`: the 12-string guitar, written as the steel
 // guitar (`gmName` must be its name) with twelveStringComment at the end of that line; saving
 // any other instrument takes such a comment away.
@@ -230,11 +233,13 @@ std::optional<songedit::Change> saveStaffInstrument(std::string_view text, std::
 
 struct NewScore {
     std::string text;
-    std::size_t cursor; // byte offset inside the TabStaff braces, where the notes go
+    std::size_t cursor; // byte offset inside the staff's braces, where the notes go
 };
 
-// A skeleton like the songbook's guitar tablature files.
-NewScore newScore();
+enum class NewScoreKind { Guitar, Drums };
+
+// A skeleton like the songbook's guitar tablature files, or the same with a drum staff.
+NewScore newScore(NewScoreKind kind = NewScoreKind::Guitar);
 
 // The songbook's naming of scores: <SongFileName><PartName>.ly next to the song, e.g.
 // HeartOfGold.tex -> HeartOfGoldGuitarIntro.ly, or <SongFileName>.ly for a song's only score.

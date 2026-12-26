@@ -1,6 +1,6 @@
 ---
 name: lilypond
-description: LilyPond scores in the ZubuvZpevnik songbook and the app's code for them. Use before writing, fixing or reviewing a .ly file (guitar or banjo tab, staff, tin whistle, lyrics under a melody), when a score fails to engrave or shows wrong frets, and before changing C++ code for scores (zub::score, zub::scoreregion, zub::scoretiming, zub::fretboard, zub::midi, zub::safety::lilypondRisks, ScoreTabs, ScorePreviewPane, FretboardWidget, PlaybackRunner, ScorePlayer).
+description: LilyPond scores in the ZubuvZpevnik songbook and the app's code for them. Use before writing, fixing or reviewing a .ly file (guitar or banjo tab, drums, staff, tin whistle, lyrics under a melody), when a score fails to engrave or shows wrong frets, and before changing C++ code for scores (zub::score, zub::scoreregion, zub::scoretiming, zub::fretboard, zub::drums, zub::midi, zub::safety::lilypondRisks, ScoreTabs, ScorePreviewPane, FretboardWidget, DrumKitWidget, PlaybackRunner, ScorePlayer).
 ---
 # LilyPond scores
 
@@ -16,7 +16,7 @@ description: LilyPond scores in the ZubuvZpevnik songbook and the app's code for
 
 ## Shape of a score
 
-The app's New Score template (`zub::score::newScore`):
+The app's New Score template for guitar (`zub::score::newScore`; for drums see "Drums"):
 
 ```lilypond
 \include "zubuvzpevnik.ily"
@@ -34,11 +34,12 @@ The app's New Score template (`zub::score::newScore`):
       <e,\6 e\4>1 |
     }
   }
->>
+  >>
 }
 ```
 
 - `\tabFullNotation` goes first in a tab's music: it draws the rhythm, and the songbook's stem style rides on it.
+- White space as Tidy writes it (`zub::score::format`, Ctrl+Shift+T on a score tab): two spaces per level, the music after a lone `<<` at its level, ` |` after a bar, each bar of drums on its own line.
 - Pitches are absolute, no `\relative`. Every tab note gets its string (`c'8\2`), also inside chords (`<c\5 e'\1>`): without one LilyPond picks the string itself, and the fretboard cannot load the note.
 - Open strings, 6 to 1: `e, a, d g b e'` (English names).
 - Tabs are written in the capo's fret shapes, not at sounding pitch; playback adds the song's `cap`.
@@ -70,6 +71,22 @@ The `.ly` never contains `\language`: the package and the app set it from the so
 |Pre-bend|`a4\3 \preBend \^ \grace b8\3 a4\3`|
 |Lyrics without a printed melody|`\new Devnull = "vocal" { \voiceMelody }` and `\new Lyrics \lyricsto "vocal" { \text }`|
 |Tin whistle|`\include "tinwhistle.ily"`, a `Staff` with the melody and a `Dynamics` with `\twTabs \transpose a d' { \melody }` (`songs/tinwhistle/Eluveitie/Hope.ly`)|
+
+### Drums
+
+```lilypond
+\new DrumStaff {
+  \drummode {
+    <bd hh>8 hh <sn hh> hh <bd hh> <bd hh> <sn hh> hho |
+    \repeat percent 3 { <bd hh>8 hh <sn hh> hh <bd hh> hh <sn hh> hh | }
+  }
+}
+```
+
+- Names: `bd` kick, `sn` snare, `ss` side stick, `hh`/`hho`/`hhp` hi-hat closed/open/pedal, `tomh`/`tommh` rack toms, `tomfl` floor tom, `cymc` crash, `cymr` ride, `rb` ride bell; the rest in `drumpitch-init.ly`. The same in Czech and English songs.
+- Drums hit together are one chord, written from the feet up: `<bd hh>`. A flam is `\slashedGrace sn8 sn4` (the main note always writes its length: the grace note has its own), a ghost note `\parenthesize sn8`, in a chord `<hh \parenthesize sn>8`. `\repeat percent` prints the "same bar" sign.
+- Two voices, each with a rhythm and stems of its own, bar by bar: `<< { hh8 hh <sn hh> hh hh hh <sn hh> hh } \\ { bd2 bd } >> |` (up `\\` down). One bar per `<< >>`: in one long passage a bar forgotten in one voice shifts all that follow, without a warning. The kick is always below and the cymbals above; the snare goes with either (hands/feet is the default, or cymbals/drums): keep to one in a score. Write the beat in one voice and let the app split it (Split Voices).
+- Slurs (legato), glissandos, strums and dead notes mean nothing on drums; the slur of a flam is the exception.
 
 ## Traps
 
@@ -117,4 +134,6 @@ Exit 0 is not enough: read the warnings (see Traps), then look at the PNG and co
 |`zub::scoretiming`|`"[integration][scoretiming]"`|
 |`zub::scoreregion`, `core/src/scorescan.hpp`|`"[integration][scoreregion]"` and `"[integration][fretboard]"`|
 |`zub::fretboard`|`"[integration][fretboard]"`|
+|`zub::score::format`|`"[scoreformat]"` and `"[integration][scoreformat]"`|
+|`zub::drums`, two voices, a `DrumStaff` in the playback|`"[drums]"` and `"[integration][drums]"`; the widget: `zub_app_tests "[drums]"`|
 |Score tabs, preview pane, player|`build/debug/tests/app/zub_app_tests "[score]"`; with lilypond: `"[.tools][score]"`|
