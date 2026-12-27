@@ -65,9 +65,38 @@ bool appendIsNeutral(const std::string& content, const std::string& withPlayback
 // lyrics follow (a Devnull, or the Voice it sounds as: zubMelody), l: lyrics; the length is the
 // event's duration) and flushes it. The file is the relative playbackNotesName (lilypond works in
 // out/) and is written as UTF-8: with LC_ALL=C Guile can neither open nor write a non-ASCII path.
+//
+// Which printed note is it? A note's text may be printed several times (a variable used twice,
+// `\\repeat unfold`), and a printed note played several times (`\\repeat volta`, `percent`).
+// \\zubNumbered writes the first kind out and numbers every note, before \\unfoldRepeats does the
+// second: the kind of a played note is followed by "#<number>". \\zubPrinted is the same music
+// as it is printed, in a \\score of its own whose \\zubPrintLogger lists "p#<number> <moment main
+// num> <den> <moment grace num> <den>".
 std::string loggerScheme() {
     return "#(set-object-property! 'zubMelody 'translation-type? boolean?)\n"
-           "zubNoteLogger = #(lambda (context)\n"
+           "#(set-object-property! 'zubNumber 'music-type? integer?)\n"
+           "#(define zub-printed-music #f)\n"
+           "zubNumbered = #(define-music-function (music) (ly:music?)\n"
+           "  (let ((number 0)\n"
+           "        (whole (ly:music-deep-copy\n"
+           "          (music-map\n"
+           "            (lambda (m)\n"
+           "              (if (music-is-of-type? m 'unfolded-repeated-music)\n"
+           "                  (make-sequential-music\n"
+           "                    ((ly:music-property m 'elements-callback) m))\n"
+           "                  m))\n"
+           "            (ly:music-deep-copy music)))))\n"
+           "    (music-map\n"
+           "      (lambda (m)\n"
+           "        (if (or (music-is-of-type? m 'note-event) (music-is-of-type? m 'lyric-event))\n"
+           "            (begin (set! number (+ number 1))\n"
+           "                   (ly:music-set-property! m 'zubNumber number)))\n"
+           "        m)\n"
+           "      whole)\n"
+           "    (set! zub-printed-music (ly:music-deep-copy whole))\n"
+           "    whole))\n"
+           "zubPrinted = #(define-music-function () () zub-printed-music)\n"
+           "#(define ((zub-logger printed) context)\n"
            "  (let* ((port #f)\n"
            "         (kind (case (ly:context-name context)\n"
            "                 ((ChordNames) \"c\") ((Devnull) \"m\") ((Lyrics) \"l\")\n"
@@ -77,6 +106,7 @@ std::string loggerScheme() {
            "           (let* ((origin (ly:event-property event 'origin))\n"
            "                  (where (and (ly:input-location? origin)\n"
            "                              (ly:input-file-line-char-column origin)))\n"
+           "                  (number (ly:event-property event 'zubNumber #f))\n"
            "                  (now (ly:context-current-moment context))\n"
            "                  (position (ly:context-property context 'measurePosition #f))\n"
            "                  (bar (and (ly:moment? position)\n"
@@ -86,29 +116,34 @@ std::string loggerScheme() {
            "                  (length (if (ly:duration? duration)\n"
            "                              (ly:duration-length duration)\n"
            "                              (ly:make-moment 0))))\n"
-           "             (if where\n"
+           "             (if (and where (or number (not printed)))\n"
            "               (begin\n"
            "                 (if (not port)\n"
            "                   (begin (set! port (open-file \"" +
            std::string(playbackNotesName) +
            "\" \"a\"))\n"
            "                          (set-port-encoding! port \"UTF-8\")))\n"
-           "                 (format port \"~a ~a ~a ~a ~a ~a ~a ~a ~a ~a\\n\"\n"
-           "                   (if bar\n"
-           "                       (format #f \"~a:~a/~a\" kind (ly:moment-main-numerator bar)\n"
+           "                 (format port \"~a~a~a ~a ~a ~a ~a\" (if printed \"p\" kind)\n"
+           "                   (if number (format #f \"#~a\" number) \"\")\n"
+           "                   (if (and bar (not printed))\n"
+           "                       (format #f \":~a/~a\" (ly:moment-main-numerator bar)\n"
            "                               (ly:moment-main-denominator bar))\n"
-           "                       kind)\n"
+           "                       \"\")\n"
            "                   (ly:moment-main-numerator now) (ly:moment-main-denominator now)\n"
-           "                   (ly:moment-grace-numerator now) (ly:moment-grace-denominator now)\n"
-           "                   (cadr where) (caddr where)\n"
-           "                   (ly:moment-main-numerator length)\n"
-           "                   (ly:moment-main-denominator length) (car where))\n"
+           "                   (ly:moment-grace-numerator now) (ly:moment-grace-denominator now))\n"
+           "                 (if (not printed)\n"
+           "                   (format port \" ~a ~a ~a ~a ~a\" (cadr where) (caddr where)\n"
+           "                     (ly:moment-main-numerator length)\n"
+           "                     (ly:moment-main-denominator length) (car where)))\n"
+           "                 (newline port)\n"
            "                 (force-output port)))))))\n"
            "    (make-engraver\n"
            "      (listeners\n"
            "        ((note-event engraver event) (record event))\n"
            "        ((lyric-event engraver event) (record event)))\n"
-           "      ((finalize engraver) (if port (close-port port))))))\n";
+           "      ((finalize engraver) (if port (close-port port))))))\n"
+           "zubNoteLogger = #(zub-logger #f)\n"
+           "zubPrintLogger = #(zub-logger #t)\n";
 }
 
 } // namespace

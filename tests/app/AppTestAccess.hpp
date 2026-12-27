@@ -177,6 +177,7 @@ struct AppTestAccess {
     }
     static zub::scoretiming::Timeline& timeline(MainWindow& w) { return w.scores_->timeline_; }
     static std::optional<double> startSeconds(MainWindow& w) { return w.scores_->startSeconds(); }
+    static void showSounding(MainWindow& w, double seconds) { w.scores_->showSounding(seconds); }
     static void showPlaybackResult(MainWindow& w, const PlaybackResult& result) {
         w.scores_->showPlaybackResult(result);
     }

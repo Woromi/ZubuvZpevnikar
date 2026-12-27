@@ -13,7 +13,7 @@
 \book {
 \bookOutputName "zub-playback"
 \score {
-  \unfoldRepeats {
+  \unfoldRepeats \zubNumbered {
 
   <<
   \new ChordNames { \chordmode { c2 g2:m7 } }

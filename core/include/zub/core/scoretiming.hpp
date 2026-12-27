@@ -28,6 +28,7 @@ struct Note {
     double whole = 0;  // moment in whole notes from the start (a grace note's offset included)
     double length = 0; // the event's duration in whole notes (0: not listed)
     std::optional<double> bar; // where its bar begins, whole notes (none in a \partial bar)
+    int number = 0;            // the printed note it plays (see PrintedNote); 0: not listed
     Kind kind = Kind::Note;
     int line = 0;     // 1-based, as in LilyPond's point-and-click links
     int column = 0;   // 0-based, code points
@@ -37,10 +38,20 @@ struct Note {
 // The lines of the note list in file order; lines that do not parse are skipped.
 std::vector<Note> parseNotes(std::string_view text);
 
+// A note as it is printed, from the same list: a note's text is printed several times when its
+// variable is used again or a `\repeat unfold` holds it, and one printed note may be played
+// several times (`\repeat volta`, `percent`).
+struct PrintedNote {
+    int number = 0;
+    double whole = 0; // its moment in the printed music, in whole notes
+};
+std::vector<PrintedNote> parsePrinted(std::string_view text);
+
 // A music event of the editor's text that sounds at `seconds`.
 struct Cue {
     double seconds = 0;
     scoreregion::Range event;
+    int copy = 0; // which of its printed copies, in reading order (see Timeline::copies)
 };
 
 // Something that sounds (or is sung) from `start` to `end` seconds: a music event of a staff, a
@@ -50,6 +61,13 @@ struct Sound {
     double end = 0;
     Kind kind = Kind::Note; // Melody: a note of the hidden melody (no cue, no link in the preview)
     scoreregion::Range range;
+    int copy = 0; // as in Cue
+};
+
+// A text that is printed more than once.
+struct Copies {
+    scoreregion::Range range; // of a Cue or a Sound
+    int count = 2;
 };
 
 struct Timeline {
@@ -58,6 +76,8 @@ struct Timeline {
                                 // from 0; empty for a list without bars (bars of rests only and
                                 // nothing else are missing)
     std::vector<Sound> sounds;  // by start, then by position; every part, one per item and pass
+    std::vector<Copies> copies; // by position; empty for a list without printed notes and for a
+                                // text with several \score blocks (only the first one is listed)
     std::size_t firstBegin = 0; // where the first music event of the first \score begins
     std::size_t unmapped = 0;   // notes of the list (of the score's file) in no music event (staff
                                 // notes only: chord names and lyrics without a place are skipped)
@@ -88,7 +108,8 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source);
 // behind a note, where the playback leaves it, starts at that note; a caret in the gap before a
 // note, at that note); 0 when the caret is
 // before the music of the first \score (`firstBegin`), nothing when no event at or after it sounds.
-std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret);
+// `copy`: the printed copy of the event the caret stands at.
+std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret, int copy = 0);
 
 // Everything that sounds at `seconds`, in all parts: the items with start <= seconds < end (every
 // event of every staff, the chord name, the lyric syllable). A note logged with no length (an old

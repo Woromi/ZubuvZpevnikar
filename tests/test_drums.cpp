@@ -244,6 +244,102 @@ TEST_CASE("a drum score is engraved, played and timed", "[.integration][drums][s
 #endif
 }
 
+// Hidden: needs lilypond, as above.
+TEST_CASE("each played note knows its printed copy", "[.integration][score][scoretiming]") {
+#ifdef _WIN32
+    SKIP("POSIX shell only");
+#else
+    const fs::path includes = fs::path{ZUB_REAL_SONGBOOK_DIR} / "zubuvzpevnik/lilypond";
+    if (!fs::is_directory(includes))
+        SKIP("no package at " << includes);
+    if (std::system("command -v lilypond >/dev/null 2>&1") != 0)
+        SKIP("lilypond is not installed");
+    const fs::path work =
+        fs::temp_directory_path() / ("zub-copies-" + std::to_string(std::random_device{}()));
+    const auto read = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    // The copies of `event` in the order they are played, and how many are printed.
+    const auto played = [&](const std::string& music, const std::string& event) {
+        const std::string text = "\\include \"zubuvzpevnik.ily\"\n" + music + "\n";
+        sc::Request request;
+        request.workDir = work;
+        request.inputName = "Band/Copies.ly";
+        request.content = text;
+        request.includeDir = fs::weakly_canonical(includes);
+        request.midi.emplace();
+        const auto cmd = sc::prepare(request);
+        REQUIRE(cmd);
+        std::string line = "cd '" + work.string() + "' && LC_ALL=C timeout 60 lilypond";
+        for (const auto& argument : cmd->arguments)
+            line += " '" + argument + "'";
+        REQUIRE(std::system((line + " >log 2>&1 </dev/null").c_str()) == 0);
+        INFO(read(work / "log"));
+        CHECK(read(work / "log").find("rror") == std::string::npos);
+        const std::string copy = read(cmd->scoreCopy), notes = read(cmd->notes),
+                          midi = read(cmd->midi);
+        zub::scoretiming::Source source;
+        source.original = text;
+        source.copy = copy;
+        source.copyFile = cmd->scoreCopy;
+        source.generatedFromLine = cmd->generatedFromLine;
+        source.notes = notes;
+        source.midi = midi;
+        const auto timeline = zub::scoretiming::buildTimeline(source);
+        REQUIRE(timeline);
+        CHECK(timeline->unmapped == 0);
+        const auto at = text.find(event);
+        REQUIRE(at != std::string::npos);
+        std::string out;
+        for (const auto& sound : timeline->sounds)
+            if (sound.range.begin == at)
+                out += std::to_string(sound.copy) + " ";
+        int count = 1;
+        for (const auto& copies : timeline->copies)
+            if (copies.range.begin == at)
+                count = copies.count;
+        return out + "of " + std::to_string(count);
+    };
+    const auto drums = [](const std::string& body, const std::string& before = {}) {
+        return before +
+               "\\score { << \\new ChordNames { \\chordmode { c1 } } \\new DrumStaff { "
+               "\\drummode { " +
+               body + " } } >> }";
+    };
+    CHECK(played(drums("\\repeat volta 2 { bd1 | } sn |"), "bd1") == "0 0 of 1");
+    CHECK(played(drums("\\repeat percent 3 { bd1 | } sn |"), "bd1") == "0 0 0 of 1");
+    CHECK(played(drums("\\repeat unfold 3 { bd1 | } sn |"), "bd1") == "0 1 2 of 3");
+    // Endings: an unfold prints its body before each of them.
+    const std::string endings = "\\repeat unfold 2 { bd1 | } \\alternative { { sn1 | } { ss1 | } }";
+    CHECK(played(drums(endings), "bd1") == "0 1 of 2");
+    CHECK(played(drums(endings), "ss1") == "0 of 1");
+    // Nested, in both ways.
+    CHECK(played(drums("\\repeat unfold 2 { \\repeat volta 2 { bd1 | } sn | }"), "bd1") ==
+          "0 0 1 1 of 2");
+    CHECK(played(drums("\\repeat volta 2 { \\repeat unfold 2 { bd1 | } sn | }"), "bd1") ==
+          "0 1 0 1 of 2");
+    CHECK(played(drums("\\repeat unfold 2 { \\repeat unfold 2 { bd1 | } sn | }"), "bd1") ==
+          "0 1 2 3 of 4");
+    // The same section right after itself: each printed one is played twice.
+    const std::string groove = "groove = \\drummode { \\repeat volta 2 { <bd hh>1 | } }\n";
+    CHECK(played(drums("\\groove \\groove sn1 | \\groove", groove), "<bd hh>1") ==
+          "0 0 1 1 2 2 of 3");
+    // Chord names; a melody on a staff and as a tab is printed once (at one moment).
+    CHECK(played("harmony = \\chordmode { g1:m | }\n\\score { << \\new ChordNames { \\harmony c1 "
+                 "\\harmony } \\new DrumStaff { \\drummode { bd1 | sn | bd | } } >> }",
+                 "g1:m") == "0 1 of 2");
+    CHECK(played("melody = { c'1 | }\n\\score { << \\new Staff { \\melody \\melody } \\new "
+                 "TabStaff { \\melody \\melody } >> }",
+                 "c'1") == "0 1 of 2");
+    // Of several scores only the first one is listed: no copies.
+    CHECK(played(drums("\\groove \\groove", groove) + "\n" + drums("\\groove"), "<bd hh>1") ==
+          "0 0 0 0 of 1");
+    std::error_code ec;
+    fs::remove_all(work, ec);
+#endif
+}
+
 // ---- Two voices (zub::drums::splitVoices, setMoment) ----
 
 namespace {

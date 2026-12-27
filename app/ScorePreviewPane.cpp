@@ -250,11 +250,31 @@ public:
         linkStaff_.clear();
         for (const NoteLink& link : links_)
             linkStaff_.push_back(staffIndexOf(link.point));
+        linkCopy_.assign(links_.size(), 0);
         highlighted_.clear();
         sounding_.clear();
         selectable_.clear();
         caret_.reset();
         update();
+    }
+    // Texts that are printed several times: how often, by {line, column}. Each such link gets the
+    // number of its copy in reading order (-1: it cannot be told, it stands for all of them).
+    // `stavesPerSystem`: the staves the score has, to know which ones are side by side.
+    void setCopies(const std::map<std::pair<int, int>, int>& counts, int stavesPerSystem) {
+        linkCopy_.assign(links_.size(), 0);
+        const auto perSystem = static_cast<std::size_t>(std::max(0, stavesPerSystem));
+        const bool systems = perSystem > 0 && staves_.size() % perSystem == 0;
+        std::map<std::pair<int, int>, std::vector<std::size_t>> groups;
+        for (std::size_t i = 0; i < links_.size(); ++i)
+            if (counts.contains({links_[i].line, links_[i].column}))
+                groups[{links_[i].line, links_[i].column}].push_back(i);
+        for (auto& [position, members] : groups)
+            numberCopies(members, static_cast<std::size_t>(counts.at(position)),
+                         systems ? perSystem : 0);
+        update();
+    }
+    int copyOf(const NoteLink& link) const {
+        return linkCopy_[static_cast<std::size_t>(&link - links_.data())];
     }
     // The links that are notes of the music (clicks, drags and the caret only know these).
     void setSelectable(const std::vector<std::pair<int, int>>& positions) {
@@ -276,12 +296,12 @@ public:
 
     // The leftmost (rightmost) selectable note on the staff the caret is on; none without a caret
     // or when it is not on a staff.
-    std::optional<std::pair<int, int>> staffEdge(bool right) const {
+    const NoteLink* staffEdge(bool right) const {
         if (!caret_)
-            return std::nullopt;
-        const NoteLink* caretLink = findLink(caret_->first, caret_->second);
+            return nullptr;
+        const NoteLink* caretLink = findLink(caret_->first, caret_->second, caretCopy_);
         if (!caretLink || staffOf(*caretLink) < 0)
-            return std::nullopt;
+            return nullptr;
         const int staff = staffOf(*caretLink);
         const NoteLink* best = nullptr;
         for (std::size_t i = 0; i < links_.size(); ++i) {
@@ -291,17 +311,16 @@ public:
                                 : links_[i].point.x() < best->point.x()))
                 best = &links_[i];
         }
-        if (!best)
-            return std::nullopt;
-        return std::make_pair(best->line, best->column);
+        return best;
     }
 
-    // The score cursor: a vertical line before (or after) the note linked at {line, column}; none
-    // clears it.
-    void setCaret(std::optional<std::pair<int, int>> position, bool after = false) {
-        if (position == caret_ && after == caretAfter_)
+    // The score cursor: a vertical line before (or after) the note linked at {line, column}, at
+    // this printed copy of it; none clears it.
+    void setCaret(std::optional<std::pair<int, int>> position, bool after = false, int copy = 0) {
+        if (position == caret_ && after == caretAfter_ && copy == caretCopy_)
             return;
         caret_ = position;
+        caretCopy_ = copy;
         caretAfter_ = after;
         update();
     }
@@ -317,18 +336,19 @@ public:
     }
     // The links of everything that sounds now, in every part (notes, chord names, lyrics): drawn
     // in an accent colour of their own, apart from the selection.
-    // {line, column} -> 0 for a note (boxed around its point), else the characters of the chord
-    // name or syllable that starts at its point (boxed over its text).
-    void setSounding(const std::map<std::pair<int, int>, int>& positions) {
+    // {line, column} -> {printed copy (-1: all) -> 0 for a note (boxed around its point), else
+    // the characters of the chord name or syllable that starts at its point (boxed over its
+    // text)}.
+    using Sounding = std::map<std::pair<int, int>, std::map<int, int>>;
+    void setSounding(const Sounding& positions) {
         if (positions == sounding_)
             return;
         sounding_ = positions;
         update();
     }
     int soundingCount() const {
-        return static_cast<int>(std::ranges::count_if(links_, [this](const NoteLink& link) {
-            return sounding_.contains({link.line, link.column});
-        }));
+        return static_cast<int>(std::ranges::count_if(
+            links_, [this](const NoteLink& link) { return soundingAt(link) != nullptr; }));
     }
     const std::vector<NoteLink>& links() const { return links_; }
     int highlightedCount() const {
@@ -418,12 +438,18 @@ public:
         }
         return best;
     }
-    const NoteLink* findLink(int line, int column) const {
+    // The link at this printed copy of the text; the first one when it has no such copy.
+    const NoteLink* findLink(int line, int column, int copy = 0) const {
+        const NoteLink* first = nullptr;
         for (const NoteLink& link : links_) {
-            if (link.line == line && link.column == column)
+            if (link.line != line || link.column != column)
+                continue;
+            if (copyOf(link) == copy)
                 return &link;
+            if (!first)
+                first = &link;
         }
-        return nullptr;
+        return first;
     }
 
     bool load(const QByteArray& svg) {
@@ -442,6 +468,7 @@ public:
         links_.clear();
         staves_.clear();
         linkStaff_.clear();
+        linkCopy_.clear();
         highlighted_.clear();
         selectable_.clear();
         caret_.reset();
@@ -587,7 +614,7 @@ protected:
         paintSelection(painter);
         paintSounding(painter);
         if (caret_) {
-            if (const NoteLink* link = findLink(caret_->first, caret_->second)) {
+            if (const NoteLink* link = findLink(caret_->first, caret_->second, caretCopy_)) {
                 const QPointF at = toWidget(link->point);
                 const auto [top, bottom] = staffSpan(*link);
                 painter.setPen(QPen(edge, 2, Qt::SolidLine, Qt::FlatCap));
@@ -609,6 +636,63 @@ private:
 
     bool isSelectable(const NoteLink& link) const {
         return selectable_.contains({link.line, link.column});
+    }
+    // The characters of what sounds at the link (0: a note), null when it is silent.
+    const int* soundingAt(const NoteLink& link) const {
+        const auto found = sounding_.find({link.line, link.column});
+        if (found == sounding_.end())
+            return nullptr;
+        const auto& copies = found->second;
+        const int copy = copyOf(link);
+        auto one = copy < 0 ? copies.begin() : copies.find(copy);
+        if (one == copies.end())
+            one = copies.find(-1);
+        return one == copies.end() ? nullptr : &one->second;
+    }
+    // Numbers the links of one text that is printed `count` times, in reading order. A copy may
+    // have several links (a note and its accidental): the widest gaps lie between the copies.
+    void numberCopies(std::vector<std::size_t>& members, std::size_t count,
+                      std::size_t stavesPerSystem) {
+        const bool onStaves = stavesPerSystem > 0 && std::ranges::all_of(members, [this](auto i) {
+                                  return linkStaff_[i] >= 0;
+                              });
+        std::map<std::size_t, int> row; // of each link: its system
+        if (onStaves) {
+            for (const std::size_t i : members)
+                row[i] = linkStaff_[i] / static_cast<int>(stavesPerSystem);
+        } else { // chord names, lyrics: those of one system are at one height
+            constexpr double otherSystem = 4; // SVG units (a staff space is 1.5)
+            std::ranges::sort(members, {}, [this](auto i) { return links_[i].point.y(); });
+            int current = 0;
+            for (std::size_t k = 0; k < members.size(); ++k) {
+                if (k > 0 &&
+                    links_[members[k]].point.y() - links_[members[k - 1]].point.y() > otherSystem)
+                    ++current;
+                row[members[k]] = current;
+            }
+        }
+        std::ranges::sort(members, {},
+                          [&](auto i) { return std::pair(row[i], links_[i].point.x()); });
+        std::vector<std::pair<double, std::size_t>> gaps; // {width, the member after it}
+        for (std::size_t k = 1; k < members.size(); ++k)
+            gaps.emplace_back(row[members[k]] != row[members[k - 1]]
+                                  ? 1e9
+                                  : links_[members[k]].point.x() - links_[members[k - 1]].point.x(),
+                              k);
+        if (members.size() < count) {
+            for (const std::size_t i : members)
+                linkCopy_[i] = -1;
+            return;
+        }
+        std::ranges::sort(gaps, std::greater<>{});
+        std::set<std::size_t> starts;
+        for (std::size_t k = 0; k + 1 < count; ++k)
+            starts.insert(gaps[k].second);
+        int copy = 0;
+        for (std::size_t k = 0; k < members.size(); ++k) {
+            copy += starts.contains(k) ? 1 : 0;
+            linkCopy_[members[k]] = copy;
+        }
     }
     int staffOf(const NoteLink& link) const {
         return linkStaff_[static_cast<std::size_t>(&link - links_.data())];
@@ -687,10 +771,8 @@ private:
         painter.setPen(QPen(accent, 2));
         painter.setBrush(fill);
         for (const NoteLink& link : links_) {
-            if (!sounding_.contains({link.line, link.column}))
-                continue;
-            painter.drawRoundedRect(soundingRect(link, sounding_.at({link.line, link.column})), 4,
-                                    4);
+            if (const int* characters = soundingAt(link))
+                painter.drawRoundedRect(soundingRect(link, *characters), 4, 4);
         }
     }
     // The box of a sounding link in widget coordinates. `characters` > 0: a chord name or lyric,
@@ -711,32 +793,32 @@ private:
 
 public:
     std::optional<QRectF> soundingBox(int line, int column) const {
-        const auto found = sounding_.find({line, column});
-        if (found == sounding_.end())
-            return std::nullopt;
         for (const NoteLink& link : links_)
             if (link.line == line && link.column == column)
-                return soundingRect(link, found->second);
+                if (const int* characters = soundingAt(link))
+                    return soundingRect(link, *characters);
         return std::nullopt;
     }
 
 private:
     // The selection like selected text: on each staff one band from its first to its last
     // selected note, over the whole staff height; a staff that the selection goes on from or to
-    // another staff gets the band to its start or end. Notes off any staff get a box each.
+    // another staff gets the band to its start or end. Notes off any staff get a box each. A text
+    // that is printed several times has a band at each copy.
     void paintSelection(QPainter& painter) const {
         using Position = std::pair<int, int>; // {line, column}: the text order
         std::optional<Position> first, last;
-        std::map<int, std::vector<const NoteLink*>> perStaff;
+        std::map<std::pair<int, int>, std::vector<const NoteLink*>> perStaff; // and copy
         for (const NoteLink& link : links_) {
             const Position position{link.line, link.column};
             if (!highlighted_.contains(position))
                 continue;
             first = first ? std::min(*first, position) : position;
             last = last ? std::max(*last, position) : position;
-            perStaff[staffOf(link)].push_back(&link);
+            perStaff[{staffOf(link), copyOf(link)}].push_back(&link);
         }
-        for (const auto& [staff, notes] : perStaff) {
+        for (const auto& [place, notes] : perStaff) {
+            const int staff = place.first;
             if (staff < 0) {
                 for (const NoteLink* link : notes) {
                     const QPointF at = toWidget(link->point);
@@ -795,12 +877,14 @@ private:
     }
 
     std::vector<NoteLink> links_;
-    std::set<std::pair<int, int>> highlighted_;   // {line, column} of the links to highlight
-    std::map<std::pair<int, int>, int> sounding_; // the links that sound now (setSounding)
-    std::set<std::pair<int, int>> selectable_;    // {line, column} of the links that are notes
+    std::set<std::pair<int, int>> highlighted_; // {line, column} of the links to highlight
+    Sounding sounding_;                         // the links that sound now (setSounding)
+    std::set<std::pair<int, int>> selectable_;  // {line, column} of the links that are notes
     std::vector<Staff> staves_;
     std::vector<int> linkStaff_; // for each link, the index of its staff in staves_ (-1: none)
+    std::vector<int> linkCopy_;  // ... and which printed copy of its text it is (setCopies)
     std::optional<std::pair<int, int>> caret_; // the link the score cursor is before or after
+    int caretCopy_ = 0;                        // ... which printed copy of it
     bool caretAfter_ = false;                  // ... after it
     bool pressAfter_ = false;                  // the press was right of the pressed note
     bool dragAfter_ = false;                   // the last reported drag position was right of it
@@ -1107,15 +1191,16 @@ ScorePreviewPane::ScorePreviewPane(QWidget* parent)
     layout->addWidget(errors_);
 
     canvas_->onNoteClicked = [this](const NoteLink& link, bool after, bool extend) {
-        emit noteClicked(QPoint(link.column, link.line), after, extend);
+        emit noteClicked(QPoint(link.column, link.line), canvas_->copyOf(link), after, extend);
     };
     canvas_->onNotesDragged = [this](const NoteLink& anchor, bool anchorAfter,
                                      const NoteLink& current, bool currentAfter) {
-        emit notesDragged(QPoint(anchor.column, anchor.line), anchorAfter,
-                          QPoint(current.column, current.line), currentAfter);
+        emit notesDragged(QPoint(anchor.column, anchor.line), canvas_->copyOf(anchor), anchorAfter,
+                          QPoint(current.column, current.line), canvas_->copyOf(current),
+                          currentAfter);
     };
     canvas_->onNoteDoubleClicked = [this](const NoteLink& link) {
-        emit noteDoubleClicked(QPoint(link.column, link.line));
+        emit noteDoubleClicked(QPoint(link.column, link.line), canvas_->copyOf(link));
     };
     canvas_->onKeyCommand = [this](int command, bool extend, bool wholeScore) {
         emit keyCommand(static_cast<KeyCommand>(command), extend, wholeScore);
@@ -1205,8 +1290,8 @@ void ScorePreviewPane::showResult(const ScoreResult& result) {
     errors_->show();
 }
 
-QPoint ScorePreviewPane::noteViewPosition(int line, int column) const {
-    const NoteLink* link = canvas_->findLink(line, column);
+QPoint ScorePreviewPane::noteViewPosition(int line, int column, int copy) const {
+    const NoteLink* link = canvas_->findLink(line, column, copy);
     return link ? canvas_->toWidget(link->point).toPoint() : QPoint();
 }
 
@@ -1217,11 +1302,18 @@ QList<QPoint> ScorePreviewPane::notePositions() const {
     return positions;
 }
 
-std::optional<QPoint> ScorePreviewPane::staffEdgeNote(bool right) const {
-    const auto edge = canvas_->staffEdge(right);
+void ScorePreviewPane::setCopies(const QList<PrintedCopies>& copies, int stavesPerSystem) {
+    std::map<std::pair<int, int>, int> counts;
+    for (const PrintedCopies& c : copies)
+        counts[{c.position.y(), c.position.x()}] = c.count;
+    canvas_->setCopies(counts, stavesPerSystem);
+}
+
+std::optional<std::pair<QPoint, int>> ScorePreviewPane::staffEdgeNote(bool right) const {
+    const NoteLink* edge = canvas_->staffEdge(right);
     if (!edge)
         return std::nullopt;
-    return QPoint(edge->second, edge->first);
+    return std::pair(QPoint(edge->column, edge->line), canvas_->copyOf(*edge));
 }
 
 QWidget* ScorePreviewPane::canvasWidget() const {
@@ -1235,13 +1327,13 @@ void ScorePreviewPane::setHighlightedNotes(const QList<QPoint>& positions) {
     canvas_->setHighlighted(list);
 }
 
-void ScorePreviewPane::setSoundingNotes(const QList<QPoint>& notes,
+void ScorePreviewPane::setSoundingNotes(const QList<SoundingNote>& notes,
                                         const QList<SoundingText>& texts) {
-    std::map<std::pair<int, int>, int> list;
+    SvgCanvas::Sounding list;
     for (const SoundingText& text : texts)
-        list[{text.position.y(), text.position.x()}] = std::max(1, text.characters);
-    for (const QPoint& position : notes)
-        list.try_emplace({position.y(), position.x()}, 0);
+        list[{text.position.y(), text.position.x()}][text.copy] = std::max(1, text.characters);
+    for (const SoundingNote& note : notes)
+        list[{note.position.y(), note.position.x()}].try_emplace(note.copy, 0);
     canvas_->setSounding(list);
 }
 
@@ -1260,11 +1352,11 @@ void ScorePreviewPane::setSelectableNotes(const QList<QPoint>& positions) {
     canvas_->setSelectable(list);
 }
 
-void ScorePreviewPane::setCaretNote(const QPoint& position, bool after) {
+void ScorePreviewPane::setCaretNote(const QPoint& position, bool after, int copy) {
     if (position.isNull())
         canvas_->setCaret(std::nullopt);
     else
-        canvas_->setCaret(std::make_pair(position.y(), position.x()), after);
+        canvas_->setCaret(std::make_pair(position.y(), position.x()), after, copy);
 }
 
 bool ScorePreviewPane::hasCaret() const {

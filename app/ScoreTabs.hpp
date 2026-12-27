@@ -213,15 +213,18 @@ private:
     void showSounding(double seconds); // the editor's marks and the preview's boxes for that time
 
     void updateScoreHighlights();
-    void clickScoreNote(const QPoint& position, bool after, bool extend); // from the preview
-    void selectScoreNotes(const QPoint& anchor, bool anchorAfter, const QPoint& current,
-                          bool currentAfter);          // a drag in the preview
-    void doubleClickScoreNote(const QPoint& position); // selects that event
+    // From the preview; `copy`: which printed copy of the note's text.
+    void clickScoreNote(const QPoint& position, int copy, bool after, bool extend);
+    void selectScoreNotes(const QPoint& anchor, int anchorCopy, bool anchorAfter,
+                          const QPoint& current, int currentCopy, bool currentAfter); // a drag
+    void doubleClickScoreNote(const QPoint& position, int copy); // selects that event
     // A key pressed while the preview has the focus: moves the score cursor, extends the
     // selection, deletes events, undoes.
     void inputKey(const QString& text); // a note-input key on the preview or the fretboard
     void scoreKey(ScorePreviewPane::KeyCommand command, bool extend, bool wholeScore);
-    void selectScoreOffsets(std::size_t anchor, std::size_t current); // caret offsets, any order
+    // Caret offsets, any order; `lowCopy`: the printed copy of the lower one's note.
+    void selectScoreOffsets(std::size_t anchor, std::size_t current, int lowCopy);
+    int copyAt(std::size_t offset) const; // the printed copy the caret there stands at
     std::optional<std::size_t> caretOffsetOf(const QPoint& position, bool after) const;
     void indexScoreEvents();
 
@@ -257,10 +260,13 @@ private:
     // while the editor's selection is still what they stand for.
     std::optional<std::pair<std::size_t, std::size_t>> scoreStops_;
     std::optional<std::size_t> scoreAnchor_; // byte offset where a selection started
-    QAction* fretboardAction_ = nullptr;     // "Fretboard" / "Drum Kit": shows the input panels
-    QTimer* scoreSyncTimer_ = nullptr;       // song text changed: look for new \lilypondfile
-    QTimer* scorePreviewTimer_ = nullptr;    // score text changed: rebuild the score preview
-    bool pdfStale_ = false;                  // a score changed since the song's PDF was built
+    // A text may be printed several times: the copy that was clicked or played last, for a caret
+    // (or the start of a selection) at this offset. Elsewhere the first one.
+    std::optional<std::pair<std::size_t, int>> caretCopy_;
+    QAction* fretboardAction_ = nullptr;  // "Fretboard" / "Drum Kit": shows the input panels
+    QTimer* scoreSyncTimer_ = nullptr;    // song text changed: look for new \lilypondfile
+    QTimer* scorePreviewTimer_ = nullptr; // score text changed: rebuild the score preview
+    bool pdfStale_ = false;               // a score changed since the song's PDF was built
     ScorePreviewPane* scorePreview_ = nullptr;
     ScoreRunner* scoreRunner_ = nullptr;
     PlaybackRunner* playbackRunner_ = nullptr;
@@ -275,6 +281,7 @@ private:
     qint64 seekMs_ = -1;               // the position the player was just sent to, else -1
     QElapsedTimer seekGuard_;
     std::optional<std::size_t> followOffset_; // where following put the cursor
+    int followCopy_ = 0;                      // ... at which printed copy
     double followSeconds_ = 0;                // the time followAt last showed
     std::optional<std::size_t> shownBar_;     // the bar the status line names while playing
     // Repeat with a selection: the selection stays while its music loops (seconds, first pass).

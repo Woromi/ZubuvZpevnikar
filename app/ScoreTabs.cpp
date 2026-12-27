@@ -1561,7 +1561,7 @@ std::optional<double> ScoreTabs::startSeconds() const {
         return 0.0; // the caret is where the end of the playback left it: again from the start
     if (!selection && barCaret_ && barCaret_->first == caret)
         return barCaret_->second; // Previous/Next Bar put it there: that bar, in that pass
-    return zub::scoretiming::startSeconds(timeline_, caret);
+    return zub::scoretiming::startSeconds(timeline_, caret, copyAt(caret));
 }
 
 void ScoreTabs::startFollowing() {
@@ -1617,7 +1617,8 @@ void ScoreTabs::followAt(double seconds) {
     const bool moved = loopSelection_
                            ? editor->selectedByteRange() != loopSelection_
                            : followOffset_ && (editor->selectedByteRange() ||
-                                               editor->cursorByteOffset() != followOffset_);
+                                               editor->cursorByteOffset() != followOffset_ ||
+                                               copyAt(*followOffset_) != followCopy_);
     if (moved) {
         followOffset_.reset();
         loopSelection_.reset();
@@ -1676,12 +1677,14 @@ void ScoreTabs::followAt(double seconds) {
             }
         }
     }
-    if (!cue || followOffset_ == cue->event.end)
+    if (!cue || (followOffset_ == cue->event.end && followCopy_ == cue->copy))
         return;
     scoreAnchor_ = cue->event.end;
     scoreStops_.reset();
     editor->selectByteRange(cue->event.end, cue->event.end, false); // a cursor; keeps it in view
     followOffset_ = editor->cursorByteOffset();
+    followCopy_ = cue->copy;
+    caretCopy_ = std::pair(*followOffset_, followCopy_);
     updateScoreHighlights(); // now, not on the highlight timer: the caret line and the boxes agree
 }
 
@@ -1724,6 +1727,7 @@ void ScoreTabs::stepBar(bool forward) {
         return;
     editor->selectByteRange(first->event.begin, first->event.begin, false);
     barCaret_ = std::pair(editor->cursorByteOffset(), *target);
+    caretCopy_ = std::pair(editor->cursorByteOffset(), first->copy);
     endedAt_.reset();
     updateScoreHighlights();
 }
@@ -1761,7 +1765,7 @@ void ScoreTabs::playbackEnded() {
 // lyric syllables): marked in the editor's text, and boxed in the preview on its links inside those
 // texts (links that do not exist are skipped).
 void ScoreTabs::showSounding(double seconds) {
-    QList<QPoint> notes;
+    QList<ScorePreviewPane::SoundingNote> notes;
     QList<ScorePreviewPane::SoundingText> texts;
     std::vector<std::pair<std::size_t, std::size_t>> ranges;
     for (const auto& sound : zub::scoretiming::soundingAt(timeline_, seconds)) {
@@ -1773,14 +1777,15 @@ void ScoreTabs::showSounding(double seconds) {
                 sound.kind == zub::scoretiming::Kind::Melody) {
                 // The notes only: a slur's or tie's link would box the arc above the staff.
                 if (link->head)
-                    notes.append(link->position);
+                    notes.append({link->position, sound.copy});
             } else
                 texts.append(
                     {link->position,
                      static_cast<int>(QString::fromUtf8(timelineText_.data() + sound.range.begin,
                                                         static_cast<qsizetype>(sound.range.end -
                                                                                sound.range.begin))
-                                          .size())});
+                                          .size()),
+                     sound.copy});
         }
     }
     scorePreview_->setSoundingNotes(notes, texts);
@@ -1901,6 +1906,18 @@ void ScoreTabs::indexScoreEvents() {
     }
     scorePreview_->setSelectableNotes(selectable);
     std::ranges::sort(linkOffsets_, {}, &LinkOffset::offset);
+    // Which of these texts are printed several times (the timeline is of the same build).
+    QList<ScorePreviewPane::PrintedCopies> copies;
+    if (!linkOffsets_.empty())
+        for (const auto& printed : timeline_.copies) {
+            auto link = std::ranges::lower_bound(linkOffsets_, printed.range.begin, {},
+                                                 &LinkOffset::offset);
+            for (; link != linkOffsets_.end() && link->offset < printed.range.end; ++link)
+                copies.append({link->position, printed.count});
+        }
+    scorePreview_->setCopies(
+        copies,
+        copies.isEmpty() ? 0 : static_cast<int>(zub::score::staves(editor->editorText()).size()));
 }
 
 void ScoreTabs::updateRegionActions() {
@@ -2059,6 +2076,7 @@ void ScoreTabs::updateScoreHighlights() {
     const auto range = editor->selectedByteRange();
     QList<QPoint> inside;
     QPoint caret;
+    int copy = 0;
     bool after = false;
     if (range) {
         std::vector<bool> touched(scoreEvents_.size());
@@ -2071,6 +2089,7 @@ void ScoreTabs::updateScoreHighlights() {
         }
     } else if (!scoreEvents_.empty()) {
         const std::size_t offset = editor->cursorByteOffset();
+        copy = copyAt(offset);
         std::optional<std::size_t> event;
         const auto ending =
             std::ranges::find_if(scoreEvents_, [offset](const auto& e) { return e.end == offset; });
@@ -2092,7 +2111,7 @@ void ScoreTabs::updateScoreHighlights() {
             caret = link->second;
     }
     scorePreview_->setHighlightedNotes(inside);
-    scorePreview_->setCaretNote(caret, after);
+    scorePreview_->setCaretNote(caret, after, copy);
 }
 
 // The text position of a click on the note at `position`: its event's begin, or its end when the
@@ -2108,7 +2127,7 @@ std::optional<std::size_t> ScoreTabs::caretOffsetOf(const QPoint& position, bool
 // A click on a note of the rendered score: the text cursor goes before it (or behind it when the
 // click was right of the note; the score cursor follows), with Shift the selection extends from
 // where it started.
-void ScoreTabs::clickScoreNote(const QPoint& position, bool after, bool extend) {
+void ScoreTabs::clickScoreNote(const QPoint& position, int copy, bool after, bool extend) {
     SongEditor* editor = currentEditor();
     if (!editor || onSongTab() || !scoreLinksFresh_)
         return;
@@ -2116,9 +2135,14 @@ void ScoreTabs::clickScoreNote(const QPoint& position, bool after, bool extend) 
     if (!offset)
         return;
     if (extend) {
-        selectScoreOffsets(scoreAnchor_.value_or(editor->cursorByteOffset()), *offset);
+        const std::size_t anchor = scoreAnchor_.value_or(editor->cursorByteOffset());
+        selectScoreOffsets(anchor, *offset, *offset < anchor ? copy : copyAt(anchor));
         return;
     }
+    barCaret_.reset(); // this copy, not the bar the caret may already stand at
+    if (copy != copyAt(*offset))
+        endedAt_.reset();
+    caretCopy_ = std::pair(*offset, copy);
     scoreAnchor_ = *offset;
     scoreStops_.reset();
     editor->setCursorByteOffset(*offset, false); // the preview keeps the keyboard
@@ -2200,6 +2224,7 @@ void ScoreTabs::scoreKey(ScorePreviewPane::KeyCommand command, bool extend, bool
         anchorStop = activeStop = zub::scoreregion::caretStop(events, cursor);
     }
 
+    int copy = copyAt(low); // the keys stay in the printed copy the caret is at
     // Where the move goes: a stop, or (Home/End on a staff) an event's begin or end.
     std::size_t targetStop = activeStop;
     std::optional<std::size_t> targetOffset;
@@ -2216,9 +2241,11 @@ void ScoreTabs::scoreKey(ScorePreviewPane::KeyCommand command, bool extend, bool
         std::optional<std::size_t> event;
         if (!wholeScore) {
             if (const auto edge = scorePreview_->staffEdgeNote(end)) {
-                if (const auto found = linkEvent_.find({edge->y(), edge->x()});
-                    found != linkEvent_.end() && found->second < count)
+                if (const auto found = linkEvent_.find({edge->first.y(), edge->first.x()});
+                    found != linkEvent_.end() && found->second < count) {
                     event = found->second;
+                    copy = edge->second;
+                }
             }
         }
         if (!event)
@@ -2233,6 +2260,7 @@ void ScoreTabs::scoreKey(ScorePreviewPane::KeyCommand command, bool extend, bool
             return;
         scoreStops_ = std::make_pair(anchorStop, targetStop);
         scoreAnchor_ = zub::scoreregion::stopOffset(events, anchorStop);
+        caretCopy_ = std::pair(span->begin, copy);
         if (span->begin < span->end)
             editor->selectByteRange(span->begin, span->end, false);
         else
@@ -2242,39 +2270,45 @@ void ScoreTabs::scoreKey(ScorePreviewPane::KeyCommand command, bool extend, bool
             targetOffset.value_or(zub::scoreregion::stopOffset(events, targetStop));
         scoreStops_.reset();
         scoreAnchor_ = offset;
+        caretCopy_ = std::pair(offset, copy);
         editor->setCursorByteOffset(offset, false);
     }
     updateScoreHighlights();
 }
 
 // A drag over the preview: the notes between where it started and the position of the mouse.
-void ScoreTabs::selectScoreNotes(const QPoint& anchor, bool anchorAfter, const QPoint& current,
-                                 bool currentAfter) {
+void ScoreTabs::selectScoreNotes(const QPoint& anchor, int anchorCopy, bool anchorAfter,
+                                 const QPoint& current, int currentCopy, bool currentAfter) {
     if (!scoreLinksFresh_)
         return;
     const auto a = caretOffsetOf(anchor, anchorAfter);
     const auto b = caretOffsetOf(current, currentAfter);
     if (a && b)
-        selectScoreOffsets(*a, *b);
+        selectScoreOffsets(*a, *b, *b < *a ? currentCopy : anchorCopy);
 }
 
 // Like a word in a text: a double-click selects exactly that event.
-void ScoreTabs::doubleClickScoreNote(const QPoint& position) {
+void ScoreTabs::doubleClickScoreNote(const QPoint& position, int copy) {
     SongEditor* editor = currentEditor();
     const auto found = linkEvent_.find({position.y(), position.x()});
     if (!editor || onSongTab() || !scoreLinksFresh_ || found == linkEvent_.end())
         return;
     const auto& event = scoreEvents_[found->second];
     scoreAnchor_ = event.begin;
+    caretCopy_ = std::pair(event.begin, copy);
     scoreStops_.reset();
     editor->selectByteRange(event.begin, event.end, false);
     updateScoreHighlights();
 }
 
+int ScoreTabs::copyAt(std::size_t offset) const {
+    return caretCopy_ && caretCopy_->first == offset ? std::max(0, caretCopy_->second) : 0;
+}
+
 // The editor selects the events that lie between the two text positions (either order): whole
 // notes and chords, in text order. The anchor stays where the selection started. Between two
 // events, or at one position, only the text cursor goes there.
-void ScoreTabs::selectScoreOffsets(std::size_t anchor, std::size_t current) {
+void ScoreTabs::selectScoreOffsets(std::size_t anchor, std::size_t current, int lowCopy) {
     SongEditor* editor = currentEditor();
     if (!editor || onSongTab())
         return;
@@ -2289,6 +2323,7 @@ void ScoreTabs::selectScoreOffsets(std::size_t anchor, std::size_t current) {
         }
     }
     scoreStops_.reset();
+    caretCopy_ = std::pair(first ? scoreEvents_[*first].begin : current, lowCopy);
     if (first)
         editor->selectByteRange(scoreEvents_[*first].begin, scoreEvents_[*last].end, false);
     else

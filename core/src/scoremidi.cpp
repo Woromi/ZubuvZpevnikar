@@ -931,7 +931,7 @@ std::optional<std::string> midiScore(std::string_view text, const MidiOptions& o
         markBends(applyStaffChoices(scaleTempo(*music, options.factor), options));
     if (melody)
         staffMusic = soundHiddenMelody(staffMusic, melody->name);
-    std::string played = "\\unfoldRepeats {\n" + staffMusic + "\n  }";
+    std::string played = "\\unfoldRepeats \\zubNumbered {\n" + staffMusic + "\n  }";
     if (options.transpose > 0 && options.transpose <= 12)
         // c' up to the capo's pitch, in the note names of the score's language. The names assume
         // the wrapper's \language (zub::score::prepare); no real score sets its own.
@@ -948,16 +948,19 @@ std::optional<std::string> midiScore(std::string_view text, const MidiOptions& o
                                          : std::string("\\remove \"Staff_performer\"");
     // Only lists the notes (see playbackNotesName): in the book of the staves that sound without
     // the amp, which also holds the muted amp staves; the amp's own book has the same music.
-    const std::string listing =
-        options.sounding == Sounding::AmpOnly
-            ? std::string()
-            : "\n  \\layout {\n    \\context { \\Score skipTypesetting = ##t }\n"
-              "    \\context { \\Voice \\consists \\zubNoteLogger }\n"
-              "    \\context { \\TabVoice \\consists \\zubNoteLogger }\n"
-              "    \\context { \\DrumVoice \\consists \\zubNoteLogger }\n"
-              "    \\context { \\ChordNames \\consists \\zubNoteLogger }\n"
-              "    \\context { \\Devnull \\consists \\zubNoteLogger }\n"
-              "    \\context { \\Lyrics \\consists \\zubNoteLogger }\n  }";
+    // The same music as it is printed (without unfolding what is printed once) gets a second list.
+    const auto layoutWith = [](const std::string& logger) {
+        std::string out = "\n  \\layout {\n    \\context { \\Score skipTypesetting = ##t }\n";
+        for (const char* context :
+             {"Voice", "TabVoice", "DrumVoice", "ChordNames", "Devnull", "Lyrics"})
+            out += "    \\context { \\" + std::string(context) + " \\consists \\" + logger + " }\n";
+        return out + "  }";
+    };
+    const bool listed = options.sounding != Sounding::AmpOnly;
+    const std::string listing = listed ? layoutWith("zubNoteLogger") : std::string();
+    const std::string printed =
+        listed ? "\n\\score {\n  \\zubPrinted" + layoutWith("zubPrintLogger") + "\n}"
+               : std::string();
     return "\\score {\n  " + played + listing +
            "\n  \\midi {\n    \\tempo 4 = " + std::to_string(beats) +
            "\n    \\context { \\ChordNames " + chordContext +
@@ -966,7 +969,7 @@ std::optional<std::string> midiScore(std::string_view text, const MidiOptions& o
            instrument +
            "\" }\n"
            "    \\context { \\TabStaff midiInstrument = \"" +
-           instrument + "\" }\n  }\n}";
+           instrument + "\" }\n  }\n}" + printed;
 }
 
 } // namespace zub::score

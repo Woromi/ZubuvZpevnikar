@@ -77,7 +77,7 @@ public:
     // Where the note that LilyPond linked to `line` (1-based) and `column` (0-based) is drawn, in
     // widget coordinates of the score view; a null point when the score has no such link. For
     // tests.
-    QPoint noteViewPosition(int line, int column) const;
+    QPoint noteViewPosition(int line, int column, int copy = 0) const;
     QWidget* scoreView() const; // the widget that shows the score (clicks on it jump to notes)
 
     // Where the notes of the score are linked to: x = 0-based column, y = 1-based line (like a
@@ -86,9 +86,18 @@ public:
     // The links that are notes of the music (the others are chord names, lyrics ...): only these
     // can be clicked, dragged over, or carry the caret. A new build clears them.
     void setSelectableNotes(const QList<QPoint>& positions);
+    // Positions whose text is printed several times (a section used twice, `\repeat unfold`) and
+    // how often: with them every link is a `copy` of its text, numbered from 0 in reading order
+    // (-1: which one cannot be told). A new build has none until they are set.
+    // `stavesPerSystem`: how many staves the score has.
+    struct PrintedCopies {
+        QPoint position; // x = column, y = line
+        int count = 2;
+    };
+    void setCopies(const QList<PrintedCopies>& copies, int stavesPerSystem);
     // The score cursor, a vertical line before (`after`: behind) the note at this position
-    // (x = column, y = line); a null point hides it.
-    void setCaretNote(const QPoint& position, bool after = false);
+    // (x = column, y = line), at that printed copy of it; a null point hides it.
+    void setCaretNote(const QPoint& position, bool after = false, int copy = 0);
     bool hasCaret() const; // for tests
     // Draws a translucent box around the notes at these positions (the editor's selection);
     // empty clears them. A new build clears them too: positions refer to its text.
@@ -99,18 +108,25 @@ public:
     // it too.
     // `notes` are boxed around their link, `texts` (chord names, lyric syllables: the link is
     // where the text starts) over the text of that many characters.
-    struct SoundingText {
+    // `copy`: only that printed copy of the text, -1: all.
+    struct SoundingNote {
         QPoint position; // x = column, y = line
-        int characters = 1;
+        int copy = -1;
     };
-    void setSoundingNotes(const QList<QPoint>& notes, const QList<SoundingText>& texts = {});
+    struct SoundingText {
+        QPoint position;
+        int characters = 1;
+        int copy = -1;
+    };
+    void setSoundingNotes(const QList<SoundingNote>& notes, const QList<SoundingText>& texts = {});
     int soundingNoteCount() const; // how many links are drawn as sounding; for tests
     // The box drawn around the sounding link at this position, in widget coordinates of the score
     // view; none when it does not sound. For tests.
     std::optional<QRectF> soundingBox(const QPoint& position) const;
     // The leftmost (`right`: rightmost) selectable note on the staff the score cursor is on (x =
-    // column, y = line); none without a score cursor (the links are stale) or off any staff.
-    std::optional<QPoint> staffEdgeNote(bool right) const;
+    // column, y = line) and its printed copy; none without a score cursor (the links are stale)
+    // or off any staff.
+    std::optional<std::pair<QPoint, int>> staffEdgeNote(bool right) const;
     QWidget* canvasWidget() const; // takes the keyboard focus; for tests
     // The actions of the context menu (the owner keeps them and their enabled state).
     void setRegionActions(const QList<QAction*>& actions);
@@ -133,18 +149,19 @@ signals:
     // A note of the rendered score was clicked: its position in the score text (x = 0-based
     // column in code points, y = 1-based line). `after`: the click was right of the note (the text
     // cursor goes behind it, else before it). `extend`: Shift was held (select up to it).
-    void noteClicked(const QPoint& position, bool after, bool extend);
+    // `copy`: which printed copy of the note's text it was (setCopies).
+    void noteClicked(const QPoint& position, int copy, bool after, bool extend);
     // The mouse was dragged from the note `anchor` over the score; `current` is the note nearest
     // the mouse, each with the side the mouse was on. Emitted whenever that changes.
-    void notesDragged(const QPoint& anchor, bool anchorAfter, const QPoint& current,
-                      bool currentAfter);
+    void notesDragged(const QPoint& anchor, int anchorCopy, bool anchorAfter, const QPoint& current,
+                      int currentCopy, bool currentAfter);
     // A key of the score cursor: `extend` is Shift (select), `wholeScore` is Ctrl (Home/End go to
     // the whole score's start/end instead of the staff's).
     void keyCommand(ScorePreviewPane::KeyCommand command, bool extend, bool wholeScore);
     // A key of note input (ScoreInputBar::isInputKey) with the score focused: its text.
     void inputKey(const QString& text);
     // A note was double-clicked: select exactly it.
-    void noteDoubleClicked(const QPoint& position);
+    void noteDoubleClicked(const QPoint& position, int copy);
 
 private:
     void showLog();

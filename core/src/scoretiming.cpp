@@ -4,6 +4,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <map>
 #include <system_error>
 #include <zub/core/midi.hpp>
 #include <zub/core/score.hpp>
@@ -103,6 +104,27 @@ std::vector<std::size_t> occurrences(std::string_view text, std::string_view wor
     return found;
 }
 
+// The \score blocks of a text (not in comments or strings).
+int scoreCount(std::string_view text) {
+    const fretboard::scan_detail::Scanner scanner{text, fretboard::scan_detail::Names::Any, {}};
+    int count = 0;
+    std::size_t i = 0;
+    while (i < text.size()) {
+        if (text[i] == '%') {
+            i = scanner.skipComment(i);
+        } else if (text[i] == '"') {
+            i = scanner.skipString(i);
+        } else {
+            constexpr std::string_view score = "\\score";
+            if (text.substr(i).starts_with(score) &&
+                (i + score.size() >= text.size() || !isWordChar(text[i + score.size()])))
+                ++count;
+            ++i;
+        }
+    }
+    return count;
+}
+
 } // namespace
 
 std::vector<Note> parseNotes(std::string_view text) {
@@ -122,6 +144,7 @@ std::vector<Note> parseNotes(std::string_view text) {
         std::size_t i = 0;
         bool withLength = false;
         std::optional<double> bar;
+        long long number = 0;
         if (!line.empty() && line[0] >= 'a' && line[0] <= 'z') {
             switch (line[0]) {
             case 'n':
@@ -141,6 +164,11 @@ std::vector<Note> parseNotes(std::string_view text) {
             }
             withLength = true;
             i = 1;
+            if (i < line.size() && line[i] == '#') { // "#<number>": the printed note
+                ++i;
+                if (!readInt(line, i, number) || number < 1 || number > 1'000'000'000)
+                    continue;
+            }
             // ":<num>/<den>": where its bar begins (lists since the bar buttons).
             if (i < line.size() && line[i] == ':') {
                 ++i;
@@ -172,10 +200,37 @@ std::vector<Note> parseNotes(std::string_view text) {
         if (withLength)
             note.length = static_cast<double>(v[6]) / static_cast<double>(v[7]);
         note.bar = bar;
+        note.number = static_cast<int>(number);
         note.file = std::string(line.substr(i + 1));
         notes.push_back(std::move(note));
     }
     return notes;
+}
+
+std::vector<PrintedNote> parsePrinted(std::string_view text) {
+    std::vector<PrintedNote> printed;
+    for (std::size_t start = text.find("p#"); start != std::string_view::npos;
+         start = text.find("\np#", start)) {
+        if (text[start] == '\n')
+            ++start;
+        else if (start != 0) { // not at the start of a line (a file name)
+            if (text[start - 1] != '\n') {
+                ++start;
+                continue;
+            }
+        }
+        const std::string_view line = text.substr(start, text.find('\n', start) - start);
+        std::size_t i = 2;
+        long long v[5];
+        bool ok = true;
+        for (long long& value : v)
+            ok = ok && readInt(line, i, value);
+        if (ok && v[0] >= 1 && v[0] <= 1'000'000'000 && v[2] > 0 && v[4] > 0)
+            printed.push_back({static_cast<int>(v[0]),
+                               static_cast<double>(v[1]) / static_cast<double>(v[2]) +
+                                   static_cast<double>(v[3]) / static_cast<double>(v[4])});
+    }
+    return printed;
 }
 
 std::expected<Timeline, std::string> buildTimeline(const Source& source) {
@@ -201,7 +256,7 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
                                  ? copyLines.offsetOf(source.generatedFromLine, 0)
                                  : std::nullopt;
     if (generatedAt) {
-        constexpr std::string_view music = "\\unfoldRepeats {\n";
+        constexpr std::string_view music = "\\unfoldRepeats \\zubNumbered {\n";
         constexpr std::string_view ampBook = "\\bookOutputName \"zub-playback-amp\"";
         const auto from = copy.find(music, *generatedAt);
         if (from == std::string::npos)
@@ -256,11 +311,28 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
         double length;
         Kind kind;
         scoreregion::Range range;
+        int copy;
     };
+    const auto listed = parseNotes(source.notes);
+    // The moments each text of the copy is printed at, in reading order: more than one, and a
+    // played note says by its number which one it is.
+    std::map<int, double> printedAt;
+    if (scoreCount(source.original) == 1)
+        for (const PrintedNote& note : parsePrinted(source.notes))
+            printedAt.emplace(note.number, note.whole);
+    std::map<std::pair<int, int>, std::vector<double>> moments; // by {line, column}
+    for (const Note& note : listed)
+        if (const auto at = printedAt.find(note.number); at != printedAt.end())
+            moments[{note.line, note.column}].push_back(at->second);
+    for (auto& [position, at] : moments) {
+        std::ranges::sort(at);
+        at.erase(std::ranges::unique(at, [](double a, double b) { return b - a < 1e-9; }).begin(),
+                 at.end());
+    }
     std::vector<Raw> raw;
     std::vector<std::pair<double, double>> melody; // {moment, length} of the silent melody
     std::vector<double> barStarts;                 // whole notes, one per note
-    for (const Note& note : parseNotes(source.notes)) {
+    for (const Note& note : listed) {
         if (fs::path(note.file).lexically_normal() != copyFile)
             continue;
         if (note.bar)
@@ -268,6 +340,13 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
         if (note.kind == Kind::Melody)
             melody.emplace_back(note.whole, note.length);
         const auto at = copyLines.offsetOf(note.line, note.column);
+        int copyIndex = 0, copyCount = 1;
+        if (const auto number = printedAt.find(note.number); number != printedAt.end()) {
+            const auto& all = moments[{note.line, note.column}];
+            copyCount = static_cast<int>(all.size());
+            copyIndex = static_cast<int>(std::ranges::lower_bound(all, number->second - 1e-9) -
+                                         all.begin());
+        }
         std::optional<scoreregion::Range> event;
         if (note.kind == Kind::Note || note.kind == Kind::Melody) {
             if (at && *at >= originalEnd) {
@@ -281,7 +360,7 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
             // is no cue (the editor's caret follows the staves), but it is something that sounds.
             if (note.kind == Kind::Note) {
                 if (event)
-                    timeline.cues.push_back({tempo->seconds(note.whole), *event});
+                    timeline.cues.push_back({tempo->seconds(note.whole), *event, copyIndex});
                 else
                     ++timeline.unmapped;
             }
@@ -295,8 +374,15 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
                 event = scoreregion::Range{*begin, tokenEnd(source.original, *begin)};
         }
         if (event)
-            raw.push_back({note.whole, note.length, note.kind, *event});
+            raw.push_back({note.whole, note.length, note.kind, *event, copyIndex});
+        if (event && copyCount > 1)
+            timeline.copies.push_back({*event, copyCount});
     }
+    std::ranges::sort(timeline.copies, {}, [](const Copies& c) { return c.range.begin; });
+    timeline.copies.erase(
+        std::ranges::unique(timeline.copies, {}, [](const Copies& c) { return c.range.begin; })
+            .begin(),
+        timeline.copies.end());
     // A syllable is sung as long as the melody note that begins with it; else (no silent melody:
     // the melody sounds in a staff) until the next syllable, the last one as logged.
     std::vector<double> lyricMoments;
@@ -321,7 +407,7 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
         const double start = tempo->seconds(r.start);
         double end = r.length > 0 ? tempo->seconds(r.start + r.length) : start;
         end = std::max(end, start + (r.length > 0 ? 0.0 : minimumSounding));
-        timeline.sounds.push_back({start, end, r.kind, r.range});
+        timeline.sounds.push_back({start, end, r.kind, r.range, r.copy});
     }
     // The first bar begins with the music, also when it is a \partial one (no bar logged) or
     // holds only rests (no note logged).
@@ -358,7 +444,7 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
     return timeline;
 }
 
-std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret) {
+std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret, int copy) {
     if (timeline.cues.empty())
         return std::nullopt;
     // The event the caret is in, right behind (the follow's caret: the note that just sounded) or
@@ -375,8 +461,14 @@ std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret) 
         return std::nullopt;
     // Before the music of the first \score (a variable's definition aside): from the start, not
     // from its first note (which may follow rests).
-    if (caret <= timeline.firstBegin && first->event.begin >= timeline.firstBegin)
+    if (copy == 0 && caret <= timeline.firstBegin && first->event.begin >= timeline.firstBegin)
         return 0.0;
+    // The first pass of that copy (cues are by time); the event may have fewer copies.
+    const auto chosen = std::ranges::find_if(timeline.cues, [&](const Cue& cue) {
+        return cue.event == first->event && cue.copy == copy;
+    });
+    if (chosen != timeline.cues.end())
+        return chosen->seconds;
     return first->seconds;
 }
 

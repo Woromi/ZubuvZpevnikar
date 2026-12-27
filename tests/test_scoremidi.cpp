@@ -157,15 +157,16 @@ TEST_CASE("midiScore is a score that unfolds repeats and plays", "[score][midi]"
     o.factor = 0.75;
     const auto score = sc::midiScore(jolene, o);
     REQUIRE(score);
-    CHECK(score->starts_with("\\score {\n  \\unfoldRepeats {"));
+    CHECK(score->starts_with("\\score {\n  \\unfoldRepeats \\zubNumbered {"));
     CHECK(contains(*score, "\\tempo 4 = 75\n")); // 100 * 0.75
     CHECK(contains(*score, "\\context { \\ChordNames \\remove \"Staff_performer\" }"));
     CHECK(contains(*score, "\\context { \\Staff midiInstrument = \"acoustic guitar (steel)\" }"));
     CHECK(
         contains(*score, "\\context { \\TabStaff midiInstrument = \"acoustic guitar (steel)\" }"));
     CHECK(contains(*score, "\\repeat volta 2 { a,16\\5"));
-    // The score's own \layout is not copied; the only one lists the notes (zub::scoretiming).
-    CHECK(std::ranges::count(*score, '#') == 2); // the `##t` of skipTypesetting, no Scheme
+    // The score's own \layout is not copied; the two there are list the played notes and, in a
+    // score of its own, the printed ones (zub::scoretiming).
+    CHECK(std::ranges::count(*score, '#') == 4); // the `##t` of skipTypesetting, no Scheme
     CHECK(contains(*score, "\\layout {\n    \\context { \\Score skipTypesetting = ##t }\n"
                            "    \\context { \\Voice \\consists \\zubNoteLogger }\n"
                            "    \\context { \\TabVoice \\consists \\zubNoteLogger }\n"
@@ -173,7 +174,11 @@ TEST_CASE("midiScore is a score that unfolds repeats and plays", "[score][midi]"
                            "    \\context { \\ChordNames \\consists \\zubNoteLogger }\n"
                            "    \\context { \\Devnull \\consists \\zubNoteLogger }\n"
                            "    \\context { \\Lyrics \\consists \\zubNoteLogger }\n  }"));
-    CHECK_FALSE(contains(score->substr(score->find("\\layout") + 1), "\\layout"));
+    const auto printed = score->find("\\score {\n  \\zubPrinted\n  \\layout {\n");
+    REQUIRE(printed != std::string::npos);
+    CHECK(contains(score->substr(printed), "\\DrumVoice \\consists \\zubPrintLogger"));
+    CHECK_FALSE(contains(score->substr(printed), "\\midi"));
+    CHECK_FALSE(contains(score->substr(0, printed), "zubPrintLogger"));
     CHECK_FALSE(contains(*score, "\\header"));
     CHECK_FALSE(contains(*score, "= 50")); // the score's own \midi is not copied
     CHECK(score->ends_with("\n  }\n}"));
@@ -193,7 +198,8 @@ TEST_CASE("midiScore sounds as with the capo on", "[score][midi]") {
     o.transpose = 4;
     const auto english = sc::midiScore(jolene, o);
     REQUIRE(english);
-    CHECK(english->starts_with("\\score {\n  \\transpose c' e' {\n  \\unfoldRepeats {"));
+    CHECK(english->starts_with(
+        "\\score {\n  \\transpose c' e' {\n  \\unfoldRepeats \\zubNumbered {"));
     o.transpose = 11;
     o.germanNames = true;
     CHECK(contains(*sc::midiScore(jolene, o), "\\transpose c' h' {"));
@@ -201,7 +207,7 @@ TEST_CASE("midiScore sounds as with the capo on", "[score][midi]") {
     o.germanNames = false;
     CHECK(contains(*sc::midiScore(jolene, o), "\\transpose c' cs' {"));
     o.transpose = 0;
-    CHECK(sc::midiScore(jolene, o)->starts_with("\\score {\n  \\unfoldRepeats {"));
+    CHECK(sc::midiScore(jolene, o)->starts_with("\\score {\n  \\unfoldRepeats \\zubNumbered {"));
 }
 
 TEST_CASE("songCapo reads the cap header", "[score][midi]") {

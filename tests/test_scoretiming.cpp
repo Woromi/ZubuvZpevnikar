@@ -436,6 +436,30 @@ TEST_CASE("Timeline: other files, CR LF copies and files that do not belong toge
     CHECK(!timing::buildTimeline(bad.source()));
 }
 
+TEST_CASE("the list says which printed note is played", "[scoretiming]") {
+    const std::string list = "n#12:3/2 7/4 0 1 5 6 1 4 /tmp/a p#1 b.ly\n"
+                             "p#12 3/4 0 1\n"
+                             "c 1 1 0 1 2 3 1 1 /tmp/x.ly\n";
+    // Moments are four numbers, not fractions: the first two lines above are none.
+    CHECK(timing::parseNotes(list).size() == 1);
+    CHECK(timing::parsePrinted(list).empty());
+
+    const std::string good = "n#12:3/2 7 4 0 1 5 6 1 4 /tmp/a p#1 1 1 0 1 b.ly\n"
+                             "p#12 3 4 -1 8\n"
+                             "n 1 1 0 1 2 3 1 1 /tmp/x.ly\n";
+    const auto notes = timing::parseNotes(good);
+    REQUIRE(notes.size() == 2);
+    CHECK(notes[0].number == 12);
+    CHECK(notes[0].bar == 1.5);
+    CHECK(notes[0].whole == Approx(1.75));
+    CHECK(notes[0].line == 5);
+    CHECK(notes[1].number == 0);
+    const auto printed = timing::parsePrinted(good);
+    REQUIRE(printed.size() == 1); // not the one in the file name
+    CHECK(printed[0].number == 12);
+    CHECK(printed[0].whole == Approx(0.625));
+}
+
 TEST_CASE("prepare: the playback score lists its notes", "[scoretiming][score]") {
     zub::score::Request request;
     const auto work =
@@ -463,7 +487,7 @@ TEST_CASE("prepare: the playback score lists its notes", "[scoretiming][score]")
     std::ifstream logger(work / "zub-playback.ily");
     std::stringstream ls;
     ls << logger.rdbuf();
-    CHECK(ls.str().find("zubNoteLogger = #(lambda") != std::string::npos);
+    CHECK(ls.str().find("zubNoteLogger = #(zub-logger #f)") != std::string::npos);
     // A relative name (lilypond works in out/), written as UTF-8: no path in the Scheme, so a
     // work dir with a diacritic (under LC_ALL=C) cannot break it.
     CHECK(ls.str().find("(open-file \"zub-playback.notes\" \"a\")") != std::string::npos);

@@ -519,3 +519,77 @@ TEST_CASE("Tidy formats the score on its tab", "[app][score][drums]") {
     CHECK(messages[0][0].toString().startsWith("Not tidied"));
     s.edit()->document()->setModified(false);
 }
+
+// Hidden: needs lilypond. A section that is used twice used to be marked at both places at once,
+// and Play from the second one started at the first.
+TEST_CASE("Playback marks the printed copy that sounds", "[.tools][app][score][playback]") {
+    if (QStandardPaths::findExecutable("lilypond").isEmpty())
+        SKIP("lilypond not found");
+    BandWindow s;
+    // Printed: groove (bars 1, 2), fill (3), groove (4, 5), an unfold (6, 7); the groove's second
+    // bar is played twice: bars 1 2 2 | 3 | 4 5 5 | 6 7 of the print.
+    s.edit()->setPlainText("\\include \"zubuvzpevnik.ily\"\n"
+                           "groove = \\drummode { <bd hh>1 | \\repeat volta 2 { bd2 ss | } }\n"
+                           "harmony = \\chordmode { e1:m | a:m | }\n"
+                           "\\score { <<\n"
+                           "  \\new ChordNames { \\harmony g1 | \\harmony }\n"
+                           "  \\new DrumStaff { \\groove \\drummode { sn1 | } \\groove\n"
+                           "    \\drummode { \\repeat unfold 2 { tomh1 | } } }\n"
+                           ">> }\n");
+    QTest::qWait(1000);
+    auto* pane = A::scorePreview(s.window);
+    REQUIRE(apptest::waitUntil(
+        [&] { return A::scoreLinksFresh(s.window) && !pane->notePositions().isEmpty(); }, 40000));
+    const std::string text = s.text().toStdString();
+    const auto positionOf = [&](const std::string& note) {
+        const auto event = zub::scoreregion::eventAt(A::scoreEvents(s.window), text.find(note));
+        REQUIRE(event);
+        return A::eventLink(s.window).at(*event);
+    };
+    const auto drawnAt = [&](const std::string& note, int copy) {
+        const QPoint p = positionOf(note);
+        return pane->noteViewPosition(p.y(), p.x(), copy);
+    };
+    // The copies are drawn one after another.
+    CHECK(drawnAt("<bd hh>1", 0).x() < drawnAt("sn1", 0).x());
+    CHECK(drawnAt("sn1", 0).x() < drawnAt("<bd hh>1", 1).x());
+    CHECK(drawnAt("tomh1", 0).x() < drawnAt("tomh1", 1).x());
+
+    // A click on the second one: Play starts there, not at the first.
+    const double bar = A::timeline(s.window).bars.at(1);
+    const auto click = [&](const std::string& note, int copy) {
+        QTest::mouseClick(pane->scoreView(), Qt::LeftButton, Qt::NoModifier,
+                          drawnAt(note, copy) + QPoint(-3, 0));
+        QTest::qWait(150);
+        return std::lround(A::startSeconds(s.window).value_or(-1) / bar);
+    };
+    CHECK(click("<bd hh>1", 1) == 4);
+    CHECK(click("<bd hh>1", 0) == 0);
+    CHECK(click("bd2 ss", 1) == 5);
+    CHECK(click("tomh1", 1) == 8);
+    CHECK(click("tomh1", 0) == 7);
+    QTest::mouseDClick(pane->scoreView(), Qt::LeftButton, Qt::NoModifier, drawnAt("<bd hh>1", 1));
+    CHECK(std::lround(A::startSeconds(s.window).value_or(-1) / bar) == 4);
+
+    // Playing: the boxes are at that copy only.
+    const auto boxed = [&](double bars, const std::string& note) {
+        A::showSounding(s.window, bars * bar + 0.05);
+        const QPoint p = positionOf(note);
+        const auto box = pane->soundingBox(p);
+        return box ? box->center().toPoint() : QPoint();
+    };
+    const auto near = [](const QPoint& a, const QPoint& b) {
+        return (a - b).manhattanLength() < 12;
+    };
+    CHECK(near(boxed(0, "<bd hh>1"), drawnAt("<bd hh>1", 0)));
+    CHECK(near(boxed(4, "<bd hh>1"), drawnAt("<bd hh>1", 1)));
+    CHECK(near(boxed(2, "bd2 ss"), drawnAt("bd2 ss", 0))); // the volta's second pass
+    CHECK(near(boxed(6, "bd2 ss"), drawnAt("bd2 ss", 1)));
+    CHECK(near(boxed(8, "tomh1"), drawnAt("tomh1", 1)));
+    A::showSounding(s.window, 8 * bar + 0.05);
+    CHECK(pane->soundingNoteCount() == 1);
+    if (const QString dir = qEnvironmentVariable("ZUB_SCREENSHOT_DIR"); !dir.isEmpty()) {
+        A::showSounding(s.window, 4 * bar + 0.05);
+        s.window.grab().save(dir + "/copies.png");
+    }
+}

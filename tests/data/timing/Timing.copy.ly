@@ -17,7 +17,7 @@ intro = { c'4 d' }
 \book {
 \bookOutputName "zub-playback"
 \score {
-  \unfoldRepeats {
+  \unfoldRepeats \zubNumbered {
 
   <<
   \new Staff {
