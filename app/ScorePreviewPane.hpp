@@ -30,6 +30,9 @@ public:
 
     void showBuilding();
     void showResult(const ScoreResult& result);
+    // Something about a score that was built all the same, until the next build: under the score,
+    // like the errors. A double-click goes to its 1-based line and 0-based column.
+    void showNotice(const QString& text, int line, int column);
     // The score is not built (e.g. not approved): `message` is shown in place of the errors.
     void showBlocked(const QString& message);
     void clear(); // no score: empty view, no status, no errors

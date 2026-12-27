@@ -7,6 +7,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -70,8 +71,9 @@ ScoreInputBar::ScoreInputBar(QWidget* parent)
     tuning_->addItem(tr("Banjo (open G)"));
     tuning_->addItem(tr("Drums"));
     tuning_->setToolTip(tr("Automatic follows the staff at the cursor: the drum kit in a drum "
-                           "staff, else the fretboard in the staff's tuning. The others force one "
-                           "for this score."));
+                           "staff, else the fretboard in the staff's tuning. Drums on another "
+                           "staff (or Guitar, Banjo on a drum staff) changes the staff; Guitar and "
+                           "Banjo force the fretboard's tuning for this score."));
     layout->addWidget(tuning_);
 
     connect(group_, &QButtonGroup::idClicked, this, [this] { onPicked(); });
@@ -87,6 +89,11 @@ ScoreInputBar::ScoreInputBar(QWidget* parent)
 
 ScoreInputBar::TuningChoice ScoreInputBar::tuningChoice() const {
     return static_cast<TuningChoice>(tuning_->currentIndex());
+}
+
+void ScoreInputBar::setAutomatic() {
+    const QSignalBlocker blocker(tuning_);
+    tuning_->setCurrentIndex(static_cast<int>(TuningChoice::Automatic));
 }
 
 void ScoreInputBar::setStagedCount(int count) {

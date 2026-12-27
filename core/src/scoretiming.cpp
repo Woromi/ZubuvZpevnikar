@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <map>
+#include <set>
 #include <system_error>
 #include <zub/core/midi.hpp>
 #include <zub/core/score.hpp>
@@ -127,7 +128,7 @@ int scoreCount(std::string_view text) {
 
 } // namespace
 
-std::vector<Note> parseNotes(std::string_view text) {
+std::vector<Note> parseNotes(std::string_view text, bool rests) {
     std::vector<Note> notes;
     std::size_t start = 0;
     while (start < text.size()) {
@@ -144,7 +145,9 @@ std::vector<Note> parseNotes(std::string_view text) {
         std::size_t i = 0;
         bool withLength = false;
         std::optional<double> bar;
-        long long number = 0;
+        long long number = 0, part = 0;
+        char partType = 0;
+        bool sign = false;
         if (!line.empty() && line[0] >= 'a' && line[0] <= 'z') {
             switch (line[0]) {
             case 'n':
@@ -159,15 +162,30 @@ std::vector<Note> parseNotes(std::string_view text) {
             case 'l':
                 kind = Kind::Lyric;
                 break;
+            case 'r':
+                if (!rests)
+                    continue;
+                kind = Kind::Rest;
+                break;
             default:
                 continue;
             }
             withLength = true;
             i = 1;
+            if (i < line.size() && line[i] == '@') { // "@<number><type>": its part
+                ++i;
+                if (!readInt(line, i, part) || part < 1 || part > 1000 || i >= line.size())
+                    continue;
+                partType = line[i++];
+            }
             if (i < line.size() && line[i] == '#') { // "#<number>": the printed note
                 ++i;
                 if (!readInt(line, i, number) || number < 1 || number > 1'000'000'000)
                     continue;
+                if (i < line.size() && line[i] == '%') {
+                    sign = true;
+                    ++i;
+                }
             }
             // ":<num>/<den>": where its bar begins (lists since the bar buttons).
             if (i < line.size() && line[i] == ':') {
@@ -201,6 +219,9 @@ std::vector<Note> parseNotes(std::string_view text) {
             note.length = static_cast<double>(v[6]) / static_cast<double>(v[7]);
         note.bar = bar;
         note.number = static_cast<int>(number);
+        note.sign = sign;
+        note.part = static_cast<int>(part);
+        note.partType = partType;
         note.file = std::string(line.substr(i + 1));
         notes.push_back(std::move(note));
     }
@@ -222,9 +243,11 @@ std::vector<PrintedNote> parsePrinted(std::string_view text) {
         const std::string_view line = text.substr(start, text.find('\n', start) - start);
         std::size_t i = 2;
         long long v[5];
-        bool ok = true;
-        for (long long& value : v)
-            ok = ok && readInt(line, i, value);
+        bool ok = readInt(line, i, v[0]);
+        if (i < line.size() && line[i] == '%')
+            ++i;
+        for (std::size_t k = 1; k < 5; ++k)
+            ok = ok && readInt(line, i, v[k]);
         if (ok && v[0] >= 1 && v[0] <= 1'000'000'000 && v[2] > 0 && v[4] > 0)
             printed.push_back({static_cast<int>(v[0]),
                                static_cast<double>(v[1]) / static_cast<double>(v[2]) +
@@ -442,6 +465,264 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
                               .begin(),
                           timeline.sounds.end());
     return timeline;
+}
+
+namespace {
+
+// A variable of the text with music in braces: `verseDrums = \drummode { ... }`.
+struct Definition {
+    std::string name;
+    std::size_t begin = 0, end = 0;
+};
+
+std::vector<Definition> definitions(std::string_view text) {
+    const fretboard::scan_detail::Scanner scanner{text, fretboard::scan_detail::Names::Any, {}};
+    std::vector<Definition> found;
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const char c = text[i];
+        if (c == '%') {
+            i = scanner.skipComment(i);
+        } else if (c == '"') {
+            i = scanner.skipString(i);
+        } else if (c == '#' || c == '$') {
+            i = std::max(i + 1, scanner.skipScheme(i));
+        } else if (c == '{') {
+            i = std::max(i + 1, scanner.skipBraced(i));
+        } else if (fretboard::scan_detail::isLetter(c) && (i == 0 || text[i - 1] != '\\')) {
+            const std::size_t begin = i;
+            while (i < text.size() && fretboard::scan_detail::isLetter(text[i]))
+                ++i;
+            const std::size_t equals = scanner.skipSpaces(i);
+            if (equals >= text.size() || text[equals] != '=')
+                continue;
+            // Up to the brace only words: `\drummode`, `\relative c'`.
+            const std::size_t open = text.find_first_of("{=\"%#<", equals + 1);
+            if (open == std::string_view::npos || text[open] != '{')
+                continue;
+            const std::size_t end = scanner.skipBraced(open);
+            found.push_back({std::string(text.substr(begin, i - begin)), begin, end});
+            i = end;
+        } else {
+            ++i;
+        }
+    }
+    return found;
+}
+
+// How often `\name` is written in the text (a definition does not count).
+int usesOf(std::string_view text, std::string_view name) {
+    const std::string word = "\\" + std::string(name);
+    int count = 0;
+    for (std::size_t at = text.find(word); at != std::string_view::npos;
+         at = text.find(word, at + 1)) {
+        const std::size_t end = at + word.size();
+        count += end >= text.size() || !fretboard::scan_detail::isLetter(text[end]) ? 1 : 0;
+    }
+    return count;
+}
+
+} // namespace
+
+std::optional<PartMismatch> partMismatch(const Source& source) {
+    const std::string copy = withoutCr(source.copy);
+    if (!copy.starts_with(source.original) || scoreCount(source.original) != 1)
+        return std::nullopt;
+    const Lines lines(copy);
+    const fs::path copyFile = source.copyFile.lexically_normal();
+    // A number at several places (`q` repeats a chord with its numbers) says nothing.
+    std::map<int, double> printedAt;
+    std::set<int> ambiguous;
+    for (const PrintedNote& note : parsePrinted(source.notes))
+        if (const auto [at, added] = printedAt.emplace(note.number, note.whole);
+            !added && std::abs(at->second - note.whole) > 1e-9)
+            ambiguous.insert(note.number);
+    for (const int number : ambiguous)
+        printedAt.erase(number);
+    const auto defined = definitions(source.original);
+
+    constexpr double same = 1e-6;
+    struct Item {
+        double start = 0, end = 0;
+        std::optional<double> printed; // where it is printed; none in a repeat printed as signs
+        std::optional<double> first;   // ... of the first pass in such a repeat too
+        int number = 0;
+        std::optional<std::size_t> at; // in the original text
+        int definition = -1;
+    };
+    struct Part {
+        char type = 0;
+        std::vector<Item> items;
+    };
+    std::map<int, Part> parts;
+    std::vector<double> bars;
+    for (const Note& note : parseNotes(source.notes, true)) {
+        if (note.part == 0 || fs::path(note.file).lexically_normal() != copyFile)
+            continue;
+        if (note.bar)
+            bars.push_back(*note.bar);
+        Item item;
+        item.start = note.whole;
+        item.end = note.whole + note.length;
+        item.number = note.number;
+        if (const auto at = printedAt.find(note.number); at != printedAt.end()) {
+            item.first = at->second;
+            if (!note.sign)
+                item.printed = at->second;
+        }
+        if (const auto at = lines.offsetOf(note.line, note.column);
+            at && *at < source.original.size()) {
+            item.at = at;
+            for (std::size_t d = 0; d < defined.size(); ++d)
+                if (*at >= defined[d].begin && *at < defined[d].end)
+                    item.definition = static_cast<int>(d);
+        }
+        Part& part = parts[note.part];
+        part.type = note.partType;
+        part.items.push_back(item);
+    }
+    std::ranges::sort(bars);
+    bars.erase(std::ranges::unique(bars, [](double a, double b) { return b - a < same; }).begin(),
+               bars.end());
+    // A bar's length: the usual distance of two bars.
+    std::map<long long, int> distances;
+    for (std::size_t i = 1; i < bars.size(); ++i)
+        ++distances[std::llround((bars[i] - bars[i - 1]) * 1024)];
+    double barLength = 1;
+    if (!distances.empty())
+        barLength = static_cast<double>(std::ranges::max_element(
+                                            distances, {}, [](const auto& d) { return d.second; })
+                                            ->first) /
+                    1024;
+
+    // The sections of a part: its variables in the order they are played; none when something is
+    // written outside of one.
+    struct Section {
+        int definition;
+        int use;
+        double start;
+        std::optional<double> printed;
+    };
+    const auto sectionsOf = [&](Part& part) {
+        std::ranges::stable_sort(part.items, {}, &Item::start);
+        std::vector<Section> sections;
+        std::map<int, std::vector<int>> copies; // the numbers of each definition's first text
+        std::map<int, std::size_t> firstText;
+        for (const Item& item : part.items) {
+            if (item.definition < 0 || item.number == 0)
+                return std::vector<Section>{};
+            const auto [first, added] = firstText.emplace(item.definition, *item.at);
+            if (!added && *item.at < first->second)
+                first->second = *item.at;
+        }
+        for (const Item& item : part.items)
+            if (*item.at == firstText[item.definition])
+                copies[item.definition].push_back(item.number);
+        for (auto& [definition, numbers] : copies) {
+            std::ranges::sort(numbers);
+            numbers.erase(std::ranges::unique(numbers).begin(), numbers.end());
+        }
+        for (const Item& item : part.items) {
+            // Which use of the variable: its first text may be printed several times in each.
+            const auto& numbers = copies[item.definition];
+            const auto rank = std::ranges::upper_bound(numbers, item.number) - numbers.begin();
+            const int uses =
+                std::max(1, usesOf(source.original,
+                                   defined[static_cast<std::size_t>(item.definition)].name));
+            const auto count = static_cast<int>(numbers.size());
+            const int perUse = count % uses == 0 ? count / uses : 1;
+            const int use = std::max(0, static_cast<int>(rank) - 1) / std::max(1, perUse);
+            if (sections.empty() || sections.back().definition != item.definition ||
+                sections.back().use != use)
+                sections.push_back({item.definition, use, item.start, item.first});
+        }
+        return sections;
+    };
+
+    std::vector<std::pair<int, std::vector<Section>>> all;
+    for (auto& [number, part] : parts)
+        all.emplace_back(number, sectionsOf(part));
+    const auto endOf = [&](int number) {
+        double end = 0;
+        for (const Item& item : parts[number].items)
+            end = std::max(end, item.end);
+        return end;
+    };
+    const auto result = [&](PartMismatch::What what, int a, int b) {
+        PartMismatch m;
+        m.what = what;
+        const auto staffOf = [&parts](int part) {
+            int staff = 0;
+            for (const auto& [number, p] : parts)
+                staff += number <= part && p.type != 'C' ? 1 : 0;
+            return parts[part].type == 'C' ? 0 : staff;
+        };
+        m.typeA = parts[a].type;
+        m.typeB = parts[b].type;
+        m.staffA = staffOf(a);
+        m.staffB = staffOf(b);
+        return m;
+    };
+    for (const auto what : {PartMismatch::What::Played, PartMismatch::What::Printed}) {
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            for (std::size_t j = i + 1; j < all.size(); ++j) {
+                const auto& [a, sectionsA] = all[i];
+                const auto& [b, sectionsB] = all[j];
+                if (sectionsA.size() < 2 || sectionsA.size() != sectionsB.size())
+                    continue;
+                const auto length = [&](int part, const std::vector<Section>& sections,
+                                        std::size_t k) -> std::optional<double> {
+                    const bool last = k + 1 == sections.size();
+                    if (what == PartMismatch::What::Played)
+                        return (last ? endOf(part) : sections[k + 1].start) - sections[k].start;
+                    if (last || !sections[k].printed || !sections[k + 1].printed)
+                        return std::nullopt;
+                    return *sections[k + 1].printed - *sections[k].printed;
+                };
+                for (std::size_t k = 0; k < sectionsA.size(); ++k) {
+                    const auto lengthA = length(a, sectionsA, k), lengthB = length(b, sectionsB, k);
+                    if (!lengthA || !lengthB || std::abs(*lengthA - *lengthB) < same)
+                        continue;
+                    auto m = result(what, a, b);
+                    const auto& definitionA =
+                        defined[static_cast<std::size_t>(sectionsA[k].definition)];
+                    const auto& definitionB =
+                        defined[static_cast<std::size_t>(sectionsB[k].definition)];
+                    m.nameA = definitionA.name;
+                    m.nameB = definitionB.name;
+                    m.barsA = *lengthA / barLength;
+                    m.barsB = *lengthB / barLength;
+                    m.where = {definitionB.begin, definitionB.begin + definitionB.name.size()};
+                    return m;
+                }
+            }
+        }
+    }
+    // What is played together must be printed together.
+    std::optional<PartMismatch> first;
+    double firstAt = 0;
+    for (auto a = parts.begin(); a != parts.end(); ++a) {
+        for (auto b = std::next(a); b != parts.end(); ++b) {
+            for (const Item& item : a->second.items) {
+                if (!item.printed || (first && item.start >= firstAt - same))
+                    continue;
+                const auto other =
+                    std::ranges::find_if(b->second.items, [&](const Item& candidate) {
+                        return candidate.printed && std::abs(candidate.start - item.start) < same;
+                    });
+                if (other == b->second.items.end() ||
+                    std::abs(*other->printed - *item.printed) < same)
+                    continue;
+                first = result(PartMismatch::What::Repeats, a->first, b->first);
+                firstAt = item.start;
+                first->bar = static_cast<int>(std::max<std::ptrdiff_t>(
+                    1, std::ranges::upper_bound(bars, item.start + same) - bars.begin()));
+                if (other->at)
+                    first->where = {*other->at, *other->at + 1};
+            }
+        }
+    }
+    return first;
 }
 
 std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret, int copy) {

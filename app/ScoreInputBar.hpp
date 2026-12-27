@@ -43,6 +43,7 @@ public:
     // The fretboard's tuning as the combo has it (per score tab, session only). Automatic follows
     // the staff at the cursor.
     TuningChoice tuningChoice() const;
+    void setAutomatic(); // without emitting tuningChoiceChanged
 
 signals:
     void restRequested();

@@ -21,7 +21,8 @@ namespace zub::scoretiming {
 // What a line of the list was logged in: a staff's voice (`n`: Voice, TabVoice), the chord names
 // (`c`), a melody that makes no sound (`m`: Devnull, which times the lyrics) or a lyric (`l`).
 // The first lists (before the sounding highlight) had no kind and no length: notes of length 0.
-enum class Kind { Note, ChordName, Melody, Lyric };
+// Rests (`r`) are only listed for partMismatch.
+enum class Kind { Note, ChordName, Melody, Lyric, Rest };
 
 // One line of the note list.
 struct Note {
@@ -29,14 +30,18 @@ struct Note {
     double length = 0; // the event's duration in whole notes (0: not listed)
     std::optional<double> bar; // where its bar begins, whole notes (none in a \partial bar)
     int number = 0;            // the printed note it plays (see PrintedNote); 0: not listed
+    bool sign = false;         // in a `percent` or tremolo repeat (later passes print as signs)
+    int part = 0;              // the staff or chord names it is in, from 1; 0: not listed
+    char partType = 0;         // 'C' chord names, 'S' staff, 'T' tab, 'D' drums
     Kind kind = Kind::Note;
     int line = 0;     // 1-based, as in LilyPond's point-and-click links
     int column = 0;   // 0-based, code points
     std::string file; // the file the note is written in, as LilyPond opened it
 };
 
-// The lines of the note list in file order; lines that do not parse are skipped.
-std::vector<Note> parseNotes(std::string_view text);
+// The lines of the note list in file order, without the rests unless asked for; lines that do not
+// parse are skipped.
+std::vector<Note> parseNotes(std::string_view text, bool rests = false);
 
 // A note as it is printed, from the same list: a note's text is printed several times when its
 // variable is used again or a `\repeat unfold` holds it, and one printed note may be played
@@ -102,6 +107,28 @@ struct Source {
 // together (the MIDI file is unreadable, the copy does not start with the original, or the playback
 // score's events cannot be paired with the original's).
 std::expected<Timeline, std::string> buildTimeline(const Source& source);
+
+// Two parts (staves, the chord names) that do not fit together, which LilyPond does not notice.
+struct PartMismatch {
+    enum class What {
+        Played,  // the sections `nameA` and `nameB`, at the same place of both parts, are not
+                 // equally long when they are played: everything after them is apart
+        Printed, // ... when they are printed: on paper the parts are apart from there on
+        Repeats, // from `bar` (played, from 1) on the parts repeat different bars (`volta`)
+    };
+    What what = What::Repeats;
+    char typeA = 0, typeB = 0;  // of the parts, as in Note
+    int staffA = 0, staffB = 0; // which staff of the score it is, from 1; 0 for chord names
+    std::string nameA, nameB;   // variables of the text
+    double barsA = 0, barsB = 0;
+    int bar = 0;
+    scoreregion::Range where; // the section's definition, or the note, of part B in the text;
+                              // empty for a note written in the \score itself (see `bar`)
+};
+// The first one, nullopt when the parts fit or the list does not say. Sections (Played, Printed)
+// are only compared when both parts consist of as many named ones (`verseDrums = ...`); a part that
+// ends earlier than another is no mismatch.
+std::optional<PartMismatch> partMismatch(const Source& source);
 
 // Where playback starts for a caret (or the start of a selection) at byte offset `caret` of the
 // text: the first pass of the first event that has a cue and ends at or after it (so a caret right

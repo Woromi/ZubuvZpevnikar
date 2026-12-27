@@ -62,7 +62,7 @@ The `.ly` never contains `\language`: the package and the app set it from the so
 |What|How|
 |---|---|
 |Repeat with endings|`\repeat volta 2 { ... \alternative { { ... } { ... } } }`; repeat the same structure in `ChordNames`|
-|Repeats of several parts|`volta` must be around the same bars in every part (nothing warns; on paper the parts slip). In a full score prefer `\repeat unfold` or named sections (`verseDrums = \drummode { ... }`, letters only): they print every bar and may differ per part, also with `\alternative`. `\repeat percent` for the same drum bar|
+|Repeats of several parts|`volta` must be around the same bars in every part (LilyPond does not warn, on paper the parts slip; the app says so under the score). In a full score prefer `\repeat unfold` or named sections (`verseDrums = \drummode { ... }`, letters only): they print every bar and may differ per part, also with `\alternative`. `\repeat percent` for the same drum bar|
 |Pickup|`\partial 4`, in every staff and in `ChordNames`|
 |Strums|`<...>8^\strokeDown <...>^\strokeUp` (from `zubuvzpevnik.ily`)|
 |Dead note|`\deadNote e4\4`, in a chord before each dead note|

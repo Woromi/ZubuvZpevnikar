@@ -54,6 +54,7 @@
 #include <zub/core/score.hpp>
 #include <zub/core/scoreformat.hpp>
 #include <zub/core/scoreregion.hpp>
+#include <zub/core/scorestaff.hpp>
 #include <zub/core/song.hpp>
 #include <zub/core/songbook.hpp>
 #include <zub/core/songedit.hpp>
@@ -765,7 +766,7 @@ void ScoreTabs::addScoreTab(const std::string& name, SongEditor* editor) {
     connect(fretboard, &FretboardWidget::insertRequested, this, &ScoreTabs::insertStagedNotes);
     connect(drumKit, &DrumKitWidget::insertRequested, this, &ScoreTabs::insertStagedNotes);
     connect(inputBar, &ScoreInputBar::insertRequested, this, &ScoreTabs::insertStagedNotes);
-    connect(inputBar, &ScoreInputBar::tuningChoiceChanged, this, &ScoreTabs::updateFretboard);
+    connect(inputBar, &ScoreInputBar::tuningChoiceChanged, this, &ScoreTabs::instrumentChosen);
     const auto stagedChanged = [this, fretboard, drumKit, inputBar, clearAction] {
         const int count = static_cast<int>(fretboard->staged().size() + drumKit->staged().size());
         inputBar->setStagedCount(count);
@@ -1133,6 +1134,55 @@ void ScoreTabs::showInputName(bool drums) {
                     "writes them as a note or chord, Escape clears; double-click a fret inserts "
                     "at once"))
             .arg(keyOf(insertStagedAction_)));
+}
+
+// Drums for a staff that has none (or strings for a drum staff) changes the staff: its notes would
+// mean nothing there. Else the box forces what is shown, as long as it stays.
+void ScoreTabs::instrumentChosen() {
+    using Choice = ScoreInputBar::TuningChoice;
+    SongEditor* editor = currentEditor();
+    if (!editor || onSongTab() || tabs_->currentIndex() < 1)
+        return;
+    ScoreInputBar* inputBar =
+        scoreTabs_[static_cast<std::size_t>(tabs_->currentIndex() - 1)].inputBar;
+    const Choice choice = inputBar->tuningChoice();
+    const std::string text = editor->editorText();
+    const auto staff = zub::score::staffAt(text, editor->cursorByteOffset());
+    if (choice == Choice::Automatic || !staff || editor->textEdit()->isReadOnly() ||
+        zub::score::staves(text)[*staff].drums() == (choice == Choice::Drums)) {
+        updateFretboard();
+        return;
+    }
+    const auto kind = choice == Choice::Drums   ? zub::score::StaffKind::Drums
+                      : choice == Choice::Banjo ? zub::score::StaffKind::Banjo
+                                                : zub::score::StaffKind::Guitar;
+    inputBar->setAutomatic(); // it follows the new staff
+    bool add = false;
+    if (zub::score::staffHasMusic(text, *staff)) {
+        QMessageBox box(QMessageBox::Question, tr("Change the Instrument"),
+                        choice == Choice::Drums
+                            ? tr("This staff has notes, and they cannot become drums.")
+                            : tr("This staff has drums, and they cannot become notes."),
+                        QMessageBox::Cancel, tabs_->window());
+        box.setObjectName(QStringLiteral("changeStaffBox"));
+        QPushButton* below = box.addButton(tr("Add a Staff Below"), QMessageBox::AcceptRole);
+        QPushButton* replace = box.addButton(tr("Replace the Notes"), QMessageBox::DestructiveRole);
+        box.setDefaultButton(below);
+        const QPointer<SongEditor> guard(editor);
+        box.exec();
+        if (!guard || currentEditor() != editor || editor->editorText() != text)
+            return; // gone or changed while the question was open
+        if (box.clickedButton() != below && box.clickedButton() != replace) {
+            updateFretboard();
+            return;
+        }
+        add = box.clickedButton() == below;
+    }
+    const auto edit = add ? zub::score::addStaffBelow(text, *staff, kind)
+                          : zub::score::changeStaff(text, *staff, kind);
+    if (edit)
+        editor->replaceScoreText(edit->text, edit->cursor, edit->cursor);
+    updateFretboard();
 }
 
 void ScoreTabs::updateFretboard() {
@@ -1540,12 +1590,68 @@ void ScoreTabs::buildTimeline(const ScoreResult& result) {
     if (!notes || !copy || !midi)
         return;
     const std::string text = editor->editorText();
-    auto built = zub::scoretiming::buildTimeline(
-        {*notes, *midi, *copy, text, result.scoreCopy, result.generatedFromLine});
+    const zub::scoretiming::Source source{
+        *notes, *midi, *copy, text, result.scoreCopy, result.generatedFromLine};
+    auto built = zub::scoretiming::buildTimeline(source);
     if (built) {
         timeline_ = std::move(*built);
         timelineText_ = text; // for the sounding texts' widths
+        showMismatch(source);
     }
+}
+
+void ScoreTabs::showMismatch(const zub::scoretiming::Source& source) {
+    using What = zub::scoretiming::PartMismatch::What;
+    const auto mismatch = zub::scoretiming::partMismatch(source);
+    if (!mismatch)
+        return;
+    const auto part = [](char type, int staff) {
+        return type == 'C'   ? tr("the chord names")
+               : type == 'D' ? tr("the drums")
+                             : tr("staff %1").arg(staff);
+    };
+    const auto number = [](double bars) {
+        return QLocale().toString(std::round(bars * 100) / 100, 'g', 6);
+    };
+    QString text;
+    std::size_t where = mismatch->where.begin;
+    if (mismatch->what == What::Repeats) {
+        text = tr("From bar %1 on, %2 and %3 do not fit together on paper: they repeat different "
+                  "bars, or a repeated bar has a wrong length. Repeats (volta) must be around the "
+                  "same bars in every part.")
+                   .arg(mismatch->bar)
+                   .arg(part(mismatch->typeA, mismatch->staffA),
+                        part(mismatch->typeB, mismatch->staffB));
+        // A note written in the \score itself: the first one of that bar.
+        const auto bar = static_cast<std::size_t>(std::max(1, mismatch->bar)) - 1;
+        if (mismatch->where == zub::scoreregion::Range{} && bar < timeline_.bars.size()) {
+            const auto cue = std::ranges::find_if(timeline_.cues, [&](const auto& c) {
+                return c.seconds >= timeline_.bars[bar] - 1e-6;
+            });
+            if (cue != timeline_.cues.end())
+                where = cue->event.begin;
+        }
+    } else {
+        const QString lengths = QStringLiteral("%1 %2, %3 %4")
+                                    .arg(toQString(mismatch->nameA), number(mismatch->barsA),
+                                         toQString(mismatch->nameB), number(mismatch->barsB));
+        text = mismatch->what == What::Played
+                   ? tr("These sections are not equally long (in bars, as played): %1. The parts "
+                        "play apart from there on.")
+                         .arg(lengths)
+                   : tr("These sections are not equally long on paper (in printed bars): %1. "
+                        "Repeats (volta) must be around the same bars in every part.")
+                         .arg(lengths);
+    }
+    // 1-based line and 0-based column in code points, like LilyPond's messages.
+    const std::string_view before = source.original.substr(0, where);
+    const auto lineBegin =
+        before.rfind('\n') == std::string_view::npos ? 0 : before.rfind('\n') + 1;
+    const int line = static_cast<int>(std::ranges::count(before, '\n')) + 1;
+    const auto column = std::ranges::count_if(before.substr(lineBegin), [](char c) {
+        return (static_cast<unsigned char>(c) & 0xC0) != 0x80;
+    });
+    scorePreview_->showNotice(text, line, static_cast<int>(column));
 }
 
 // Where Play starts: the cursor's note (the start of a selection), its first pass if it is

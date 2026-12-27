@@ -2348,10 +2348,6 @@ Balíček zpěvníku: %3</translation>
         <translation>Bicí</translation>
     </message>
     <message>
-        <source>Automatic follows the staff at the cursor: the drum kit in a drum staff, else the fretboard in the staff&apos;s tuning. The others force one for this score.</source>
-        <translation>Automaticky se řídí osnovou u kurzoru: v osnově bicích bicí souprava, jinak hmatník v jejím ladění. Ostatní volby vynutí jeden nástroj pro tuto notovou ukázku.</translation>
-    </message>
-    <message>
         <source>Replace the selected note or chord by the staged notes; its length and articulations stay%1. Double-clicking a fret or a drum stages it and replaces at once.</source>
         <translation>Nahradí vybranou notu nebo akord připravenými notami; délka a artikulace zůstanou%1. Dvojklik na pražec nebo buben ho připraví a nahradí hned.</translation>
     </message>
@@ -2386,6 +2382,10 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Banjo (open G)</source>
         <translation>Banjo (open G)</translation>
+    </message>
+    <message>
+        <source>Automatic follows the staff at the cursor: the drum kit in a drum staff, else the fretboard in the staff&apos;s tuning. Drums on another staff (or Guitar, Banjo on a drum staff) changes the staff; Guitar and Banjo force the fretboard&apos;s tuning for this score.</source>
+        <translation>Automaticky se řídí osnovou u kurzoru: v osnově bicích bicí souprava, jinak hmatník v jejím ladění. Bicí na jiné osnově (nebo Kytara či Banjo na osnově bicích) osnovu změní; Kytara a Banjo vynutí ladění hmatníku pro tuto notovou ukázku.</translation>
     </message>
     <message>
         <source>Replace</source>
@@ -2818,6 +2818,26 @@ Balíček zpěvníku: %3</translation>
         <translation>Zobrazit bicí soupravu: kliknutí na bubny je připraví, Vložit (%1) je zapíše jako notu nebo akord, Escape vymaže; dvojklik na buben vloží hned</translation>
     </message>
     <message>
+        <source>Change the Instrument</source>
+        <translation>Změnit nástroj</translation>
+    </message>
+    <message>
+        <source>This staff has notes, and they cannot become drums.</source>
+        <translation>V této osnově jsou noty a ty se na bicí převést nedají.</translation>
+    </message>
+    <message>
+        <source>This staff has drums, and they cannot become notes.</source>
+        <translation>V této osnově jsou bicí a ty se na noty převést nedají.</translation>
+    </message>
+    <message>
+        <source>Add a Staff Below</source>
+        <translation>Přidat osnovu pod ni</translation>
+    </message>
+    <message>
+        <source>Replace the Notes</source>
+        <translation>Nahradit noty</translation>
+    </message>
+    <message>
         <source>The selected note cannot be replaced.</source>
         <translation>Vybranou notu nelze nahradit.</translation>
     </message>
@@ -2860,6 +2880,30 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Playing</source>
         <translation>Hraje</translation>
+    </message>
+    <message>
+        <source>the chord names</source>
+        <translation>značky akordů</translation>
+    </message>
+    <message>
+        <source>the drums</source>
+        <translation>bicí</translation>
+    </message>
+    <message>
+        <source>staff %1</source>
+        <translation>osnova %1</translation>
+    </message>
+    <message>
+        <source>From bar %1 on, %2 and %3 do not fit together on paper: they repeat different bars, or a repeated bar has a wrong length. Repeats (volta) must be around the same bars in every part.</source>
+        <translation>Od taktu %1 k sobě na papíře nesedí %2 a %3: opakují se jiné takty, nebo má opakovaný takt špatnou délku. Repetice (volta) musí být ve všech hlasech kolem stejných taktů.</translation>
+    </message>
+    <message>
+        <source>These sections are not equally long (in bars, as played): %1. The parts play apart from there on.</source>
+        <translation>Tyto části nejsou stejně dlouhé (v taktech, jak se hrají): %1. Od nich dál se nástroje rozejdou.</translation>
+    </message>
+    <message>
+        <source>These sections are not equally long on paper (in printed bars): %1. Repeats (volta) must be around the same bars in every part.</source>
+        <translation>Tyto části nejsou na papíře stejně dlouhé (v natištěných taktech): %1. Repetice (volta) musí být ve všech hlasech kolem stejných taktů.</translation>
     </message>
     <message>
         <source>Bar %1 of %2</source>

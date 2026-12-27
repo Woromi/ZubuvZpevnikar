@@ -202,7 +202,8 @@ Asked by the user 2026-11-12: edit the songs' LilyPond scores (40 of the 47 `.ly
 - [x] Tidy formats a score on its tab (asked by the user 2026-12-26): indentation, spaces, each bar of drums on its own line; only white space changes (`zub::score::format`).
 - [x] Two voices on the drums (2026-12-26): Split Voices writes the selected bars with stems up and down (hands/feet, or cymbals/snare and kick), Join Voices writes them in one voice again for editing, and the kit writes each drum into its own voice at the selected moment. Selected drums show only the actions that mean something for them.
 - [x] Ghost Note and Flam buttons for selected drums (asked by the user 2026-12-26).
-  - Later (ideas from the talk with the user): better graphics of the kit; ghost notes played softly; choosing Drums (or Guitar) in the Instrument combo changes the staff's type.
+- [x] Small drum things (asked by the user 2026-12-27): ghost notes play softly; choosing Drums (or Guitar, Banjo) in the Instrument box changes the staff, asking when it has notes; the kit is drawn like real drums.
+- [x] A note under the score when its parts do not fit together (asked by the user 2026-12-27): sections of different lengths, repeats around different bars.
 - [x] Playback marks the printed copy that sounds, and Play starts at the copy that was clicked, for sections used twice and `\repeat unfold` (asked by the user 2026-12-27).
 - [x] A song's scores cannot be closed (asked by the user 2026-12-25: a closed one could not be opened again), and every score named after the song has its tab, in the song or not (2026-12-26); Move and Delete Song take the same scores along.
 - Later: `zubuvzpevnik/lilypond` may move into the app; `score::Request::includeDir` is a parameter, so only the caller changes.

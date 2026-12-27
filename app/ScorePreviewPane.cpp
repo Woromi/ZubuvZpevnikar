@@ -1233,6 +1233,16 @@ ScorePreviewPane::ScorePreviewPane(QWidget* parent)
     });
 }
 
+void ScorePreviewPane::showNotice(const QString& text, int line, int column) {
+    auto* item =
+        new QListWidgetItem(QIcon::fromTheme(QStringLiteral("dialog-warning"),
+                                             style()->standardIcon(QStyle::SP_MessageBoxWarning)),
+                            tr("Line %1: %2").arg(line).arg(text), errors_);
+    item->setData(Qt::UserRole, QPoint(column, line));
+    item->setToolTip(tr("Double-click to jump to the line"));
+    errors_->show();
+}
+
 void ScorePreviewPane::showBuilding() {
     buildStatus_ = tr("Building…");
     buildStatusError_ = false;

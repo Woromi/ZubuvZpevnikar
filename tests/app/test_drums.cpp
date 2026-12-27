@@ -15,11 +15,13 @@
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -169,14 +171,14 @@ TEST_CASE("Drum kit: it follows the staff at the cursor, the combo forces it",
     s.click("bd");
     CHECK(s.kit().staged() == Names{"bd"});
 
+    // Forced on a staff it fits, it stays when the cursor moves on.
     auto* combo = s.tab().inputBar->findChild<QComboBox*>("scoreTuning");
     REQUIRE(combo);
-    combo->setCurrentIndex(static_cast<int>(ScoreInputBar::TuningChoice::Guitar));
-    CHECK(fretboard->isVisible());
-    CHECK(s.kit().staged().empty());
+    const QString before = s.text();
     combo->setCurrentIndex(static_cast<int>(ScoreInputBar::TuningChoice::Drums));
     s.go("e\\4");
     CHECK(s.kit().isVisible());
+    CHECK(s.text() == before);
 }
 
 TEST_CASE("Drum kit: staging, inserting, replacing", "[app][score][drums]") {
@@ -592,4 +594,97 @@ TEST_CASE("Playback marks the printed copy that sounds", "[.tools][app][score][p
         A::showSounding(s.window, 4 * bar + 0.05);
         s.window.grab().save(dir + "/copies.png");
     }
+}
+
+TEST_CASE("Instrument box: choosing drums changes the staff", "[app][score][drums]") {
+    using Choice = ScoreInputBar::TuningChoice;
+    BandWindow s;
+    auto* combo = s.tab().inputBar->findChild<QComboBox*>("scoreTuning");
+    REQUIRE(combo);
+    const auto choose = [&](Choice choice) {
+        combo->setCurrentIndex(static_cast<int>(choice));
+        QTest::qWait(100);
+    };
+    const QString before = s.text();
+
+    // Notes would be lost: it asks. Cancel leaves everything, also the box.
+    s.go("e\\4");
+    {
+        auto answer = apptest::answerMessageBox(QMessageBox::Cancel);
+        choose(Choice::Drums);
+        REQUIRE(answer.fired());
+    }
+    CHECK(s.text() == before);
+    CHECK(combo->currentIndex() == static_cast<int>(Choice::Automatic));
+    CHECK(!s.kit().isVisible());
+
+    // A new staff below, ready to write into; one undo step.
+    {
+        auto answer = apptest::answerMessageBoxText("Add a Staff Below");
+        choose(Choice::Drums);
+        REQUIRE(answer.fired());
+    }
+    CHECK(s.text().count("\\new DrumStaff") == 2);
+    CHECK(s.text().contains("e\\4 g\\3 r |"));
+    CHECK(s.kit().isVisible());
+    s.click("bd");
+    CHECK(s.kit().staged() == Names{"bd"});
+    CHECK(A::scores(s.window)->insertStagedAction()->isEnabled());
+    CHECK(s.tab().inputBar->findChild<QToolButton*>("scoreInsert")->isEnabled());
+    s.tab().inputBar->findChild<QToolButton*>("scoreInsert")->click();
+    CHECK(s.text().contains(QRegularExpression("bd\\d* r1 \\|")));
+    s.edit()->undo();
+    s.edit()->undo();
+    CHECK(s.text() == before);
+
+    // Or in place of the notes.
+    s.go("e\\4");
+    {
+        auto answer = apptest::answerMessageBoxText("Replace the Notes");
+        choose(Choice::Drums);
+        REQUIRE(answer.fired());
+    }
+    CHECK(!s.text().contains("\\new TabStaff"));
+    CHECK(s.text().count("\\new DrumStaff") == 2);
+
+    // An empty staff changes at once, both ways.
+    choose(Choice::Guitar);
+    CHECK(s.text().contains("\\new TabStaff"));
+    CHECK(s.text().count("\\new DrumStaff") == 1);
+    CHECK(s.tab().fretboard->isVisible());
+    choose(Choice::Drums);
+    CHECK(s.text().count("\\new DrumStaff") == 2);
+    CHECK(s.kit().isVisible());
+}
+
+// Hidden: needs lilypond.
+TEST_CASE("Parts that do not fit together are named under the score", "[.tools][app][score]") {
+    if (QStandardPaths::findExecutable("lilypond").isEmpty())
+        SKIP("lilypond not found");
+    BandWindow s;
+    auto* pane = A::scorePreview(s.window);
+    const auto notice = [&](const QString& chords, const QString& drums) {
+        s.edit()->setPlainText("\\include \"zubuvzpevnik.ily\"\n\\score { <<\n"
+                               "  \\new ChordNames { \\chordmode { " +
+                               chords +
+                               " } }\n"
+                               "  \\new DrumStaff { \\drummode { " +
+                               drums + " } }\n>> }\n");
+        QTest::qWait(1000);
+        REQUIRE(apptest::waitUntil(
+            [&] { return A::scoreLinksFresh(s.window) && !pane->notePositions().isEmpty(); },
+            40000));
+        QStringList lines;
+        for (auto* list : pane->findChildren<QListWidget*>())
+            for (int i = 0; list->isVisible() && i < list->count(); ++i)
+                lines << list->item(i)->text();
+        return lines.join('\n');
+    };
+    CHECK(notice("c1 | g | f | g |", "\\repeat volta 2 { bd1 | bd | } ").contains("bar 3"));
+    if (const QString dir = qEnvironmentVariable("ZUB_SCREENSHOT_DIR"); !dir.isEmpty()) {
+        s.go("bd1 | bd");
+        s.click("cymc");
+        s.window.grab().save(dir + "/mismatch.png");
+    }
+    CHECK(notice("c1 | g | f | g |", "\\repeat unfold 2 { bd1 | bd | } ").isEmpty());
 }

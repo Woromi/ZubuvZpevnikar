@@ -13,6 +13,7 @@
 #include <zub/core/safety.hpp>
 #include <zub/core/score.hpp>
 #include <zub/core/scoreregion.hpp>
+#include <zub/core/scorestaff.hpp>
 #include <zub/core/scoretiming.hpp>
 
 namespace fs = std::filesystem;
@@ -340,6 +341,114 @@ TEST_CASE("each played note knows its printed copy", "[.integration][score][scor
 #endif
 }
 
+// Hidden: needs lilypond, as above.
+TEST_CASE("ghost notes are soft, and parts that do not fit are found",
+          "[.integration][drums][score][scoretiming]") {
+#ifdef _WIN32
+    SKIP("POSIX shell only");
+#else
+    const fs::path includes = fs::path{ZUB_REAL_SONGBOOK_DIR} / "zubuvzpevnik/lilypond";
+    if (!fs::is_directory(includes))
+        SKIP("no package at " << includes);
+    if (std::system("command -v lilypond >/dev/null 2>&1") != 0)
+        SKIP("lilypond is not installed");
+    const fs::path work =
+        fs::temp_directory_path() / ("zub-parts-" + std::to_string(std::random_device{}()));
+    const auto read = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    std::string midi;
+    const auto mismatch = [&](const std::string& text) {
+        sc::Request request;
+        request.workDir = work;
+        request.inputName = "Band/Parts.ly";
+        request.content = text;
+        request.includeDir = fs::weakly_canonical(includes);
+        request.midi.emplace();
+        const auto cmd = sc::prepare(request);
+        REQUIRE(cmd);
+        std::string line = "cd '" + work.string() + "' && LC_ALL=C timeout 60 lilypond";
+        for (const auto& argument : cmd->arguments)
+            line += " '" + argument + "'";
+        REQUIRE(std::system((line + " >log 2>&1 </dev/null").c_str()) == 0);
+        const std::string copy = read(cmd->scoreCopy), notes = read(cmd->notes);
+        midi = read(cmd->midi);
+        zub::scoretiming::Source source;
+        source.original = text;
+        source.copy = copy;
+        source.copyFile = cmd->scoreCopy;
+        source.generatedFromLine = cmd->generatedFromLine;
+        source.notes = notes;
+        source.midi = midi;
+        REQUIRE(zub::scoretiming::buildTimeline(source));
+        return zub::scoretiming::partMismatch(source);
+    };
+    const std::string head = "\\include \"zubuvzpevnik.ily\"\n";
+    const auto two = [&](const std::string& chords, const std::string& drums) {
+        return head + "\\score { << \\new ChordNames { " + chords + " } \\new DrumStaff { " +
+               drums + " } >> }\n";
+    };
+
+    // The velocity of each snare: 45 less for a ghost note, wherever its brackets are.
+    CHECK_FALSE(mismatch(two("\\chordmode { c1 }", "\\drummode { sn4 \\parenthesize sn "
+                                                   "<hh \\parenthesize sn> <hh sn> }")));
+    std::vector<int> velocities;
+    for (std::size_t at = midi.find("\x99\x26"); at != std::string::npos;
+         at = midi.find("\x99\x26", at + 1))
+        if (midi.at(at + 2) != 0) // 0: the end of a note
+            velocities.push_back(static_cast<unsigned char>(midi.at(at + 2)));
+    REQUIRE(velocities.size() == 4);
+    CHECK(velocities[1] == velocities[0] - 45);
+    CHECK(velocities[2] == velocities[1]);
+    CHECK(velocities[3] == velocities[0]);
+
+    using What = zub::scoretiming::PartMismatch::What;
+    // Repeats around different bars; the same bars, or another kind of repeat, are fine.
+    auto found = mismatch(
+        two("\\chordmode { c1 | g | f | g }", "\\drummode { \\repeat volta 2 { bd1 | sn } }"));
+    REQUIRE(found);
+    CHECK(found->what == What::Repeats);
+    CHECK(found->bar == 3);
+    CHECK(found->typeA == 'C');
+    CHECK(found->typeB == 'D');
+    CHECK(found->staffB == 1);
+    CHECK_FALSE(mismatch(two("\\chordmode { \\repeat volta 2 { c1 | g } }",
+                             "\\drummode { \\repeat volta 2 { bd1 | sn } }")));
+    CHECK_FALSE(mismatch(
+        two("\\chordmode { c1 | g | f | g }", "\\drummode { \\repeat percent 4 { bd1 } }")));
+    CHECK_FALSE(mismatch(
+        two("\\chordmode { \\repeat unfold 2 { c1 | g } }", "\\drummode { bd1 | sn | bd | sn }")));
+    // A part may end earlier.
+    CHECK_FALSE(mismatch(two("\\chordmode { c1 | g | f | g }", "\\drummode { bd1 | sn }")));
+
+    // Named sections: the one that differs is named.
+    const auto sections = [&](const std::string& chords) {
+        return head + "verseChords = \\chordmode { " + chords +
+               " }\nchorusChords = \\chordmode { f1 | g }\n"
+               "verseDrums = \\drummode { \\repeat unfold 2 { bd1 | sn } }\n"
+               "chorusDrums = \\drummode { bd1 | bd }\n"
+               "\\score { << \\new ChordNames { \\verseChords \\chorusChords \\verseChords } "
+               "\\new DrumStaff { \\verseDrums \\chorusDrums \\verseDrums } >> }\n";
+    };
+    CHECK_FALSE(mismatch(sections("c1 | g | c | g")));
+    found = mismatch(sections("c1 | g | c | g | c | g"));
+    REQUIRE(found);
+    CHECK(found->what == What::Played);
+    CHECK(found->nameA == "verseChords");
+    CHECK(found->nameB == "verseDrums");
+    CHECK(found->barsA == 6);
+    CHECK(found->barsB == 4);
+    found = mismatch(sections("\\repeat volta 2 { c1 | g }"));
+    REQUIRE(found);
+    CHECK(found->what == What::Printed);
+    CHECK(found->barsA == 2);
+    CHECK(found->barsB == 4);
+    std::error_code ec;
+    fs::remove_all(work, ec);
+#endif
+}
+
 // ---- Two voices (zub::drums::splitVoices, setMoment) ----
 
 namespace {
@@ -594,4 +703,62 @@ TEST_CASE("a drum is added at a moment, in its voice", "[drums][voices]") {
                    3) == "\\drummode { << { hh4 hh hh [hh] } \\\\ { bd2 bd4 bd } >> | sn2 sn | }");
     // A drum the kit does not have would be lost.
     CHECK(atMoment("\\drummode { << { <hh cb>1 } \\\\ { bd1 } >> }", "bd1", {"bd"}) == "refused");
+}
+
+// ---- A staff to and from the drums (zub::score::changeStaff) ----
+
+TEST_CASE("a staff becomes a drum staff and back", "[drums][staves]") {
+    using enum sc::StaffKind;
+    // A fresh guitar score has nothing to lose, and turns into the fresh drum score and back.
+    const std::string guitar = sc::newScore(sc::NewScoreKind::Guitar).text;
+    const auto drums = sc::newScore(sc::NewScoreKind::Drums);
+    CHECK_FALSE(sc::staffHasMusic(guitar, 0));
+    CHECK_FALSE(sc::staffHasMusic(drums.text, 0));
+    const auto changed = sc::changeStaff(guitar, 0, Drums);
+    REQUIRE(changed);
+    CHECK(changed->text == drums.text);
+    CHECK(changed->cursor == drums.cursor);
+    const auto back = sc::changeStaff(changed->text, 0, Guitar);
+    REQUIRE(back);
+    CHECK(back->text.find("\\new TabStaff {\n    {\n      \\tabFullNotation\n      r1 |") !=
+          std::string::npos);
+    const auto banjo = sc::changeStaff(changed->text, 0, Banjo);
+    REQUIRE(banjo);
+    REQUIRE(sc::staves(banjo->text).size() == 1);
+    CHECK(sc::staves(banjo->text)[0].tuning == "banjo-open-g-tuning");
+    CHECK(banjo->text.substr(banjo->cursor).starts_with("r1 |"));
+
+    // Music: notes, or a variable of the text.
+    CHECK(sc::staffHasMusic(band, 0));
+    CHECK(sc::staffHasMusic(band, 1));
+    const std::string named = "riff = { c'4\\2 }\n\\score { \\new TabStaff { \\riff } }";
+    CHECK(sc::staffHasMusic(named, 0));
+    CHECK_FALSE(sc::staffHasMusic("\\score { \\new TabStaff { \\tabFullNotation r1 } }", 0));
+    CHECK_FALSE(sc::staffHasMusic(band, 7));
+}
+
+TEST_CASE("a drum staff is added below", "[drums][staves]") {
+    const auto added = sc::addStaffBelow(band, 0, sc::StaffKind::Drums);
+    REQUIRE(added);
+    const auto staves = sc::staves(added->text);
+    REQUIRE(staves.size() == 3);
+    CHECK(staves[1].drums());
+    CHECK(staves[1].begin < added->cursor);
+    CHECK(added->cursor < staves[1].end);
+    CHECK(added->text.substr(added->cursor).starts_with("r1 |"));
+    CHECK(eventTexts(added->text).size() == eventTexts(band).size() + 1);
+
+    // Alone in its score: both go into a `<< >>`.
+    const auto alone =
+        sc::addStaffBelow("\\score {\n  \\new TabStaff { c'4\\2 }\n}\n", 0, sc::StaffKind::Drums);
+    REQUIRE(alone);
+    CHECK(alone->text == "\\score {\n  <<\n  \\new TabStaff { c'4\\2 }\n  \\new DrumStaff {\n"
+                         "    \\drummode {\n      r1 |\n    }\n  }\n  >>\n}\n");
+    CHECK(sc::staves(alone->text).size() == 2);
+
+    CHECK(sc::staffAt(band, band.find("e,4")) == 0U);
+    CHECK(sc::staffAt(band, band.find("sn4 r2")) == 1U);
+    CHECK_FALSE(sc::staffAt(band, 0));
+    CHECK(sc::staffAt(alone->text, 0) == std::nullopt);
+    CHECK(sc::staffAt("\\score { \\new TabStaff { c'4\\2 } }", 0) == 0U);
 }

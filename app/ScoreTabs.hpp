@@ -180,6 +180,7 @@ private:
     void toggleDrumMark(bool flam); // ghost notes or flams of the selected drums, on or off
     void insertStagedNotes(); // of the current tab: the staged positions as a note or chord
     void showInputName(bool drums);
+    void instrumentChosen(); // the input bar's Instrument box: may change the cursor's staff
     void soundFret(FretboardWidget* fretboard, int string, int fret);
     void soundDrum(int key);
 
@@ -198,6 +199,7 @@ private:
     // The score cursor as the play position: the timeline of the latest build (note list, MIDI
     // tempo map) tells where in the audio the cursor's note sounds, and which note sounds now.
     void buildTimeline(const ScoreResult& result);
+    void showMismatch(const zub::scoretiming::Source& source); // parts that do not fit together
     std::optional<double> startSeconds() const; // where Play starts for the cursor or selection
     void rememberPlayStart(); // Play was asked for: where it starts, what Repeat loops
     void startPlayback();     // renders (or takes the cached audio) and plays from playFrom_
