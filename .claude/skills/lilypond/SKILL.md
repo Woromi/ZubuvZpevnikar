@@ -74,6 +74,47 @@ The `.ly` never contains `\language`: the package and the app set it from the so
 |Lyrics without a printed melody|`\new Devnull = "vocal" { \voiceMelody }` and `\new Lyrics \lyricsto "vocal" { \text }`|
 |Tin whistle|`\include "tinwhistle.ily"`, a `Staff` with the melody and a `Dynamics` with `\twTabs \transpose a d' { \melody }` (`songs/tinwhistle/Eluveitie/Hope.ly`)|
 
+### The full score
+
+`<Song>FullScore.ly` has all instruments of the whole song and follows a template, which New Score writes and Tidy keeps (`zub::fullscore`):
+
+```lilypond
+chordsVerseOne = \chordmode { \repeat unfold 4 { e1:m | a:m | } }
+
+drumsVerseOne = \drummode {
+  R1*8 |
+}
+
+wordsVerseOne = \lyricmode {
+  \set stanza = "1."
+  "Water dripping down my shoulder..."1*8
+}
+
+\score {
+  <<
+  \new ChordNames {
+    \chordsVerseOne \break
+    \chordsChorus
+  }
+  \new DrumStaff {
+    \drumsVerseOne
+    \drumsChorus
+  }
+  \new Lyrics \with { \override LyricText.self-alignment-X = #LEFT } {
+    \wordsVerseOne
+    \wordsChorus
+  }
+  >>
+}
+```
+
+- Names: the instrument (`chords`, `drums`, `bass`, `guitar`, `banjo`, `melody`, `words`), then the section as the song has it: `Intro`, `VerseOne`, `PreChorus`, `Chorus`, `ChorusTwo` (`\beginchorus[2]`), `Bridge`, `Instrumental`, `Outro`; others (`Solo`) are fine too. Letters only.
+- The `\score` only lists the variables; `\break`s are in the chords. A repeated chorus is listed again, not written again.
+- One instrument plays a section differently (the song's ending): write a version of it, the section's name and more (`drumsChorusLast`), and list it in that place. The other instruments keep `chordsChorus`, `bassChorus`. Tidy lists a new version in the section's last place (`drumsChorusTwo`: in the second); move it by editing the list. Versions are as long as the section: when the chords' version has another length, it is a section of its own and every instrument gets it.
+- Write the chords first: empty parts (`R1*8 |`) get the chords' length when tidied. Notes shorter than the chords are filled up with rests (`R1*4 |` at the end), which shrink as you write on.
+- Another instrument: add its staff to the `\score` (or the Instrument box, Add a Staff Below) and tidy.
+- One instrument's songbook: the Songbooks page, Preview, first box (Drum part, Bass part, ...). It breaks the lines itself, about four bars each.
+
 ### Drums
 
 ```lilypond
@@ -137,5 +178,6 @@ Exit 0 is not enough: read the warnings (see Traps), then look at the PNG and co
 |`zub::scoreregion`, `core/src/scorescan.hpp`|`"[integration][scoreregion]"` and `"[integration][fretboard]"`|
 |`zub::fretboard`|`"[integration][fretboard]"`|
 |`zub::score::format`|`"[scoreformat]"` and `"[integration][scoreformat]"`|
+|`zub::fullscore`, `zub::instrumentbook`, `core/src/scorevariables.hpp`|`"[fullscore],[instrumentbook]"` and `"[integration][fullscore]"`|
 |`zub::drums`, two voices, a `DrumStaff` in the playback|`"[drums]"` and `"[integration][drums]"`; the widget: `zub_app_tests "[drums]"`|
 |Score tabs, preview pane, player|`build/debug/tests/app/zub_app_tests "[score]"`; with lilypond: `"[.tools][score]"`|

@@ -800,4 +800,117 @@ inline std::vector<Event> scan(std::string_view text, Names names) {
     return std::move(scanner.events);
 }
 
+// The chord names and words of the `\\chordmode { }`, `\\lyricmode { }`, ... blocks, which scan
+// skips: they are no notes, but LilyPond carries their durations on to the notes behind them.
+struct Named {
+    std::size_t begin = 0;
+    std::size_t durBegin = 0, durEnd = 0; // empty when none is written
+};
+inline std::vector<Named> scanNamed(std::string_view text) {
+    const Scanner scanner{text, Names::Any, {}};
+    std::vector<Named> found;
+    const auto block = [&](std::size_t i, std::size_t end, bool words) {
+        while (i < end) {
+            const char c = text[i];
+            Named named{i, 0, 0};
+            if (c == '%') {
+                i = scanner.skipComment(i);
+                continue;
+            }
+            if (c == '#' || c == '$') {
+                i = std::max(i + 1, scanner.skipScheme(i));
+                continue;
+            }
+            if (c == '\\') {
+                std::size_t k = i + 1;
+                while (k < end && isLetter(text[k]))
+                    ++k;
+                const std::string_view name = text.substr(i + 1, k - i - 1);
+                i = std::max(k, i + 2);
+                if (name == "set" || name == "override" || name == "unset" || name == "revert") {
+                    i = scanner.skipPropertyWord(i);
+                    if (const std::size_t equals = scanner.skipSpaces(i);
+                        equals < end && text[equals] == '=')
+                        i = scanner.skipValue(equals + 1);
+                } else if (name == "transpose") {
+                    i = scanner.skipValue(scanner.skipValue(i));
+                } else if (name == "key" || name == "repeat" || name == "clef" || name == "bar" ||
+                           name == "tempo") {
+                    i = scanner.skipValue(i);
+                } else if (name == "markup" || name == "mark") {
+                    i = scanner.skipCommandArguments(name, i);
+                }
+                continue;
+            }
+            const bool quoted = c == '"';
+            if (!quoted && !isLetter(c) && static_cast<unsigned char>(c) < 0x80) {
+                ++i; // braces, `|`, `--`; a number (`\\repeat unfold 2`) is no duration
+                while (isDigit(c) && i < end && !isSpace(text[i]) && text[i] != '}')
+                    ++i;
+                continue;
+            }
+            if (quoted) {
+                i = scanner.skipString(i);
+            } else {
+                while (i < end && !isDigit(text[i]) && !isSpace(text[i]) && text[i] != '}' &&
+                       (words || isLetter(text[i]) || text[i] == '\'' || text[i] == ','))
+                    ++i;
+            }
+            if (!words) {
+                std::size_t k = named.begin;
+                while (k < i && isLetter(text[k]))
+                    ++k;
+                const std::string_view word = text.substr(named.begin, k - named.begin);
+                if (word != "r" && word != "R" && word != "s" &&
+                    !parsePitchWord(word, Names::Any)) {
+                    i = std::max(i, named.begin + 1);
+                    continue;
+                }
+            }
+            named.durBegin = named.durEnd = i;
+            if (i < end && isDigit(text[i])) {
+                while (i < end && (isDigit(text[i]) || text[i] == '.' || text[i] == '*' ||
+                                   text[i] == '/'))
+                    ++i;
+                named.durEnd = i;
+            }
+            while (!words && i < end && !isSpace(text[i]) && text[i] != '}' && text[i] != '|')
+                ++i; // `:m7.5-/g`
+            if (words || !quoted)
+                found.push_back(named);
+        }
+    };
+    for (std::size_t i = 0; i < text.size();) {
+        const char c = text[i];
+        if (c == '%') {
+            i = scanner.skipComment(i);
+        } else if (c == '"') {
+            i = scanner.skipString(i);
+        } else if (c == '#' || c == '$') {
+            i = std::max(i + 1, scanner.skipScheme(i));
+        } else if (c == '\\') {
+            std::size_t k = i + 1;
+            while (k < text.size() && isLetter(text[k]))
+                ++k;
+            const std::string_view name = text.substr(i + 1, k - i - 1);
+            i = std::max(k, i + 2);
+            const bool words = name == "lyricmode" || name == "lyrics" || name == "addlyrics" ||
+                               name == "lyricsto";
+            if (!words && name != "chordmode" && name != "chords")
+                continue;
+            std::size_t open = scanner.skipSpaces(k);
+            if (name == "lyricsto" && open < text.size() && text[open] == '"')
+                open = scanner.skipSpaces(scanner.skipString(open));
+            if (open >= text.size() || text[open] != '{')
+                continue;
+            const std::size_t end = scanner.skipBraced(open);
+            block(open + 1, end, words);
+            i = std::max(i, end);
+        } else {
+            ++i;
+        }
+    }
+    return found;
+}
+
 } // namespace zub::fretboard::scan_detail

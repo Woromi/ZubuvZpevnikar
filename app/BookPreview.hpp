@@ -49,8 +49,8 @@ public:
     // `signature` that tells the variants apart (a PDF built with another one is out of date).
     void setVariant(const QString& variant, const std::string& signature);
 
-    // A widget at the start of the top row (the page's Transpose choices), before the status
-    // and the Build Preview button.
+    // A widget at the start of the top row (the page's Transpose choices), before the
+    // Build Preview button; the status is below.
     void setLeading(QWidget* widget);
 
     // A build of the shown book (after the safety checks); false if it did not start.

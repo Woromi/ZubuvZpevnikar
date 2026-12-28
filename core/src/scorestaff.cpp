@@ -1,6 +1,7 @@
 #include "zub/core/scorestaff.hpp"
 
 #include "scorescan.hpp"
+#include "scorevariables.hpp"
 #include "zub/core/score.hpp"
 #include "zub/core/scoreregion.hpp"
 
@@ -74,6 +75,15 @@ std::optional<std::size_t> staffAt(std::string_view text, std::size_t cursor) {
     for (std::size_t i = 0; i < all.size(); ++i)
         if (all[i].begin <= cursor && cursor <= all[i].end)
             return i;
+    // In a variable: the staff that plays it.
+    for (const auto& d : detail::definitions(text)) {
+        if (cursor < d.begin || cursor > d.end)
+            continue;
+        for (std::size_t i = 0; i < all.size(); ++i)
+            for (const auto& reference : detail::references(text, all[i].headEnd, all[i].end))
+                if (reference.name == d.name)
+                    return i;
+    }
     return all.size() == 1 ? std::optional<std::size_t>(0) : std::nullopt;
 }
 

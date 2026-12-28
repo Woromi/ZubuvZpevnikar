@@ -36,6 +36,8 @@ add_executable(zub_core_tests
     test_scoretiming.cpp
     test_score.cpp
     test_scoreformat.cpp
+    test_fullscore.cpp
+    test_instrumentbook.cpp
     test_song.cpp
     test_songbook.cpp
     test_songcheck.cpp

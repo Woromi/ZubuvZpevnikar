@@ -55,9 +55,9 @@ struct TuningAt {
 };
 
 // The staff `cursor` is in: its tuning. A cursor inside the definition of a variable that staves
-// play (`\new TabStaff \banjoPart`, `banjoPart = { ... }` before \score) takes the tuning of those
-// staves when they all agree. Outside any staff, or when the staves using the variable disagree:
-// tuningOf(text) (staff = noPosition).
+// play (`\new TabStaff \banjoPart`, also among others in its music; `banjoPart = { ... }` before
+// \score) takes the tuning of those staves when they all agree. Outside any staff, or when the
+// staves using the variable disagree: tuningOf(text) (staff = noPosition).
 TuningAt tuningAt(std::string_view text, std::size_t cursor);
 
 // An absolute LilyPond pitch with octave marks: c' is 60, e, is 40. German names (c cis d dis e f
@@ -92,7 +92,8 @@ std::vector<Position> positionsOfEvent(std::string_view text, std::size_t begin,
                                        const Tuning& tuning, bool german);
 
 // The last duration written before the cursor ("4", "8."), skipping those of commands
-// (\time 3/4, \tuplet 3/2, \partial 8 ...); "4" when there is none.
+// (\time 3/4, \tuplet 3/2, \partial 8 ...); "4" when there is none. Chord names and words count
+// too: LilyPond carries the last duration on through the whole file.
 std::string effectiveDuration(std::string_view text, std::size_t cursor);
 
 // Where insertNote / insertRest / insertBarCheck really insert on `line` for a cursor there: a

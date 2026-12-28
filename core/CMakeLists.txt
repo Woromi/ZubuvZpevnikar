@@ -25,6 +25,8 @@ add_library(zub_core STATIC
     src/score.cpp
     src/scoreformat.cpp
     src/scorestaff.cpp
+    src/fullscore.cpp
+    src/instrumentbook.cpp
     src/scorecache.cpp
     src/linediff.cpp
     src/songbook.cpp

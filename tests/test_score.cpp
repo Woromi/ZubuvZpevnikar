@@ -168,6 +168,20 @@ TEST_CASE("score part names follow the songbook's naming", "[score]") {
     CHECK_FALSE(sc::partName("a.ly"));
     CHECK(sc::scoreFileName("HeartOfGold", "GuitarIntro") == "HeartOfGoldGuitarIntro.ly");
     CHECK(sc::scoreFileName("Jolene", "") == "Jolene.ly");
+    // The full score's name is reserved, however it is typed.
+    for (const char* typed :
+         {"full score", "FullScore", "fullscore", "FULL-SCORE", "old full score"}) {
+        INFO(typed);
+        const auto part = sc::partName(typed);
+        REQUIRE(part);
+        CHECK(sc::isReservedPart(*part));
+    }
+    CHECK_FALSE(sc::isReservedPart("Score"));
+    CHECK_FALSE(sc::isReservedPart("FullScore2"));
+    CHECK_FALSE(sc::isReservedPart(""));
+    CHECK(sc::isFullScore("Band/" + sc::scoreFileName("Song", sc::fullScorePart)));
+    CHECK_FALSE(sc::isFullScore("Band/Song.ly"));
+    CHECK_FALSE(sc::isFullScore("Band/SongFullScore.tex"));
 }
 
 // Hidden: needs lilypond and the real ../ZubuvZpevnik checkout.

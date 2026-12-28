@@ -21,6 +21,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSignalSpy>
@@ -771,4 +772,102 @@ TEST_CASE("Playback starts at a rest, its silence is played", "[.tools][app][sco
     CHECK(from("r | bd1") == 1);
     CHECK(from("bd1") == 2);
     CHECK(from("R1") == 4);
+}
+
+TEST_CASE("New Score: the full score has a name of its own", "[app][score]") {
+    BandWindow s;
+    MainWindow& w = s.window;
+    const QString song = A::editor(w)->textEdit()->toPlainText();
+    // The name cannot be typed.
+    A::tabs(w)->setCurrentIndex(0);
+    {
+        auto answer = apptest::answerDialog<QDialog>([&](QDialog* d) {
+            auto* ok = d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            auto* part = d->findChild<QLineEdit*>();
+            auto* full = d->findChild<QRadioButton*>("newScoreFull");
+            part->setText("Solo");
+            CHECK(ok->isEnabled());
+            part->setText("full score");
+            CHECK(!ok->isEnabled());
+            CHECK(full->isEnabled());
+            full->setChecked(true);
+            CHECK(ok->isEnabled());
+            CHECK(!part->isEnabled());
+            if (const QString dir = qEnvironmentVariable("ZUB_SCREENSHOT_DIR"); !dir.isEmpty())
+                d->grab().save(dir + "/full-score.png");
+            ok->click();
+        });
+        A::newScore(w);
+        REQUIRE(answer.fired());
+    }
+    // Its tab, but no line in the song: the chord sheet does not print it.
+    REQUIRE(A::scoreTabs(w).size() == 2);
+    auto& tab = A::scoreTabs(w)[1];
+    CHECK(tab.name == "Test/BandFullScore.ly");
+    CHECK(A::editor(w)->textEdit()->toPlainText() == song);
+    CHECK(tab.page->findChild<QLabel*>("scoreWidthLabel")->text() == "Full score");
+    A::syncScoreTabs(w);
+    REQUIRE(A::scoreTabs(w).size() == 2); // not saved yet: it stays all the same
+    REQUIRE(A::scoreTabs(w)[1].editor->save().has_value());
+    CHECK(fs::exists(s.fixture / "songs/chords/Test/BandFullScore.ly"));
+    CHECK(closeButton(w, 2) == nullptr);
+
+    // There is only one.
+    A::tabs(w)->setCurrentIndex(0);
+    auto answer = apptest::answerDialog<QDialog>([&](QDialog* d) {
+        CHECK(!d->findChild<QRadioButton*>("newScoreFull")->isEnabled());
+        d->reject();
+    });
+    A::newScore(w);
+    CHECK(answer.fired());
+}
+
+TEST_CASE("The full score is a template that Tidy completes", "[app][score]") {
+    BandWindow s;
+    MainWindow& w = s.window;
+    QPlainTextEdit* song = A::editor(w)->textEdit();
+    song->setPlainText("\\beginsong{Band}[by={Test}]\n\n\\beginverse\n  \\[C]One line\n"
+                       "\\endverse\n\n\\beginchorus\n  \\[G]All\n\\endchorus\n\n"
+                       "\\endsong\n");
+    A::tabs(w)->setCurrentIndex(0);
+    auto answer = apptest::answerDialog<QDialog>([&](QDialog* d) {
+        d->findChild<QRadioButton*>("newScoreFull")->setChecked(true);
+        d->findChild<QComboBox*>("newScoreInstrument")->setCurrentIndex(2);
+        d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    A::newScore(w);
+    REQUIRE(answer.fired());
+    QPlainTextEdit* score = A::scoreTabs(w)[1].editor->textEdit();
+    CHECK(score->toPlainText().contains("    \\drumsVerseOne\n    \\drumsChorus\n  }"));
+    CHECK(score->toPlainText().contains("\"One line...\"1"));
+
+    // A new verse in the song (not saved): Tidy adds it to every instrument, behind the chorus.
+    song->setPlainText(
+        song->toPlainText().replace("\\endsong", "\\beginverse\n  Two\n\\endverse\n\n\\endsong"));
+    const QString before = score->toPlainText();
+    const auto at = static_cast<int>(before.indexOf("R1 |", before.indexOf("drumsChorus =")));
+    QTextCursor c(score->document());
+    c.setPosition(at);
+    c.setPosition(at + 4, QTextCursor::KeepAnchor);
+    score->setTextCursor(c);
+    QSignalSpy messages(A::scores(w), &ScoreTabs::statusMessage);
+    QAction* tidy = A::songActions(w)->tidyAction();
+    tidy->trigger();
+    CHECK(score->toPlainText().contains(
+        "    \\drumsVerseOne\n    \\drumsChorus\n    \\drumsVerseTwo\n  }"));
+    CHECK(score->textCursor().selectedText() == "R1 |");
+    REQUIRE(messages.count() == 1);
+    CHECK(messages[0][0].toString().startsWith("Tidied, 3 missing part"));
+    tidy->trigger();
+    CHECK(messages[1][0].toString().startsWith("The score is tidy already"));
+    score->undo(); // one step
+    CHECK(score->toPlainText() == before);
+
+    // What cannot be put in order still gets its spaces tidied, and it says why not.
+    score->setPlainText("bd = { c1 }\nbd   = { c1 }\n\\score { \\new Staff { \\bd } }\n");
+    tidy->trigger();
+    CHECK(score->toPlainText().contains("bd = { c1 }\nbd = { c1 }"));
+    CHECK(messages[2][0].toString().startsWith("The parts were not put in order"));
+    score->document()->setModified(false);
+    song->document()->setModified(false);
 }

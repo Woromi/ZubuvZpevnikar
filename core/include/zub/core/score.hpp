@@ -254,4 +254,12 @@ std::optional<std::string> partName(std::string_view typed);
 // songStem + part + ".ly".
 std::string scoreFileName(std::string_view songStem, std::string_view part);
 
+// The part name of a song's full score, <Song>FullScore.ly: all instruments of the whole song, not
+// a part of its chord sheet. The name is reserved: isReservedPart is true for every part name that
+// ends in it, in any case (two such files would be one on Windows).
+inline constexpr std::string_view fullScorePart = "FullScore";
+bool isReservedPart(std::string_view part);
+// Is this score file ("Artist/SongFullScore.ly" or its file name) a full score?
+bool isFullScore(std::string_view fileName);
+
 } // namespace zub::score

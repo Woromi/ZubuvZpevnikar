@@ -514,6 +514,15 @@ TEST_CASE("ghost notes are soft, and parts that do not fit are found",
     // A part may end earlier.
     CHECK_FALSE(mismatch(two("\\chordmode { c1 | g | f | g }", "\\drummode { bd1 | sn }")));
 
+    // Full-bar rests are sections like others.
+    found = mismatch(head + "chordsA = \\chordmode { c1 | g | }\nchordsB = \\chordmode { f1 | }\n"
+                            "drumsA = \\drummode { bd1 | }\ndrumsB = \\drummode { R1 | }\n"
+                            "\\score { << \\new ChordNames { \\chordsA \\chordsB } \\new DrumStaff { "
+                            "\\drumsA \\drumsB } >> }\n");
+    REQUIRE(found);
+    CHECK(found->what == What::Played);
+    CHECK(found->nameB == "drumsA");
+
     // Named sections: the one that differs is named.
     const auto sections = [&](const std::string& chords) {
         return head + "verseChords = \\chordmode { " + chords +

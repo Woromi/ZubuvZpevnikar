@@ -91,7 +91,8 @@ std::string loggerScheme() {
            "        (whole (ly:music-deep-copy\n"
            "          (music-map\n"
            "            (lambda (m)\n"
-           "              (if (music-is-of-type? m 'unfolded-repeated-music)\n"
+           "              (if (or (music-is-of-type? m 'unfolded-repeated-music)\n"
+           "                      (music-is-of-type? m 'multi-measure-rest))\n"
            "                  (make-sequential-music\n"
            "                    ((ly:music-property m 'elements-callback) m))\n"
            "                  m))\n"
@@ -99,7 +100,8 @@ std::string loggerScheme() {
            "    (zub-each\n"
            "      (lambda (m)\n"
            "        (if (or (music-is-of-type? m 'note-event) (music-is-of-type? m 'lyric-event)\n"
-           "                (music-is-of-type? m 'rest-event) (music-is-of-type? m 'skip-event))\n"
+           "                (music-is-of-type? m 'rest-event) (music-is-of-type? m 'skip-event)\n"
+           "                (music-is-of-type? m 'multi-measure-rest-event))\n"
            "            (begin (set! number (+ number 1))\n"
            "                   (ly:music-set-property! m 'zubNumber number)))\n"
            "        (if (or (music-is-of-type? m 'percent-repeated-music)\n"
@@ -458,6 +460,20 @@ std::optional<std::string> partName(std::string_view typed) {
         wordStart = false;
     }
     return part;
+}
+
+bool isReservedPart(std::string_view part) {
+    if (part.size() < fullScorePart.size())
+        return false;
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; };
+    return std::ranges::equal(part.substr(part.size() - fullScorePart.size()), fullScorePart, {},
+                              lower, lower);
+}
+
+bool isFullScore(std::string_view fileName) {
+    constexpr std::string_view extension = ".ly";
+    return fileName.ends_with(extension) &&
+           fileName.substr(0, fileName.size() - extension.size()).ends_with(fullScorePart);
 }
 
 std::string scoreFileName(std::string_view songStem, std::string_view part) {

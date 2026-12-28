@@ -11,6 +11,7 @@
 #include <zub/core/score.hpp>
 
 #include "scorescan.hpp"
+#include "scorevariables.hpp"
 
 namespace fs = std::filesystem;
 
@@ -477,47 +478,6 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
 
 namespace {
 
-// A variable of the text with music in braces: `verseDrums = \drummode { ... }`.
-struct Definition {
-    std::string name;
-    std::size_t begin = 0, end = 0;
-};
-
-std::vector<Definition> definitions(std::string_view text) {
-    const fretboard::scan_detail::Scanner scanner{text, fretboard::scan_detail::Names::Any, {}};
-    std::vector<Definition> found;
-    std::size_t i = 0;
-    while (i < text.size()) {
-        const char c = text[i];
-        if (c == '%') {
-            i = scanner.skipComment(i);
-        } else if (c == '"') {
-            i = scanner.skipString(i);
-        } else if (c == '#' || c == '$') {
-            i = std::max(i + 1, scanner.skipScheme(i));
-        } else if (c == '{') {
-            i = std::max(i + 1, scanner.skipBraced(i));
-        } else if (fretboard::scan_detail::isLetter(c) && (i == 0 || text[i - 1] != '\\')) {
-            const std::size_t begin = i;
-            while (i < text.size() && fretboard::scan_detail::isLetter(text[i]))
-                ++i;
-            const std::size_t equals = scanner.skipSpaces(i);
-            if (equals >= text.size() || text[equals] != '=')
-                continue;
-            // Up to the brace only words: `\drummode`, `\relative c'`.
-            const std::size_t open = text.find_first_of("{=\"%#<", equals + 1);
-            if (open == std::string_view::npos || text[open] != '{')
-                continue;
-            const std::size_t end = scanner.skipBraced(open);
-            found.push_back({std::string(text.substr(begin, i - begin)), begin, end});
-            i = end;
-        } else {
-            ++i;
-        }
-    }
-    return found;
-}
-
 // How often `\name` is written in the text (a definition does not count).
 int usesOf(std::string_view text, std::string_view name) {
     const std::string word = "\\" + std::string(name);
@@ -547,7 +507,7 @@ std::optional<PartMismatch> partMismatch(const Source& source) {
             ambiguous.insert(note.number);
     for (const int number : ambiguous)
         printedAt.erase(number);
-    const auto defined = definitions(source.original);
+    const auto defined = score::detail::definitions(source.original);
 
     constexpr double same = 1e-6;
     struct Item {

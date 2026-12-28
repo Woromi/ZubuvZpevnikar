@@ -49,6 +49,7 @@
 #include <zub/core/drums.hpp>
 #include <zub/core/drumvoices.hpp>
 #include <zub/core/fretboard.hpp>
+#include <zub/core/fullscore.hpp>
 #include <zub/core/library.hpp>
 #include <zub/core/midi.hpp>
 #include <zub/core/safety.hpp>
@@ -856,14 +857,19 @@ void ScoreTabs::updateScoreWidthBars() {
             continue;
         // A score beside the song that it does not include: a grey tab, and why.
         const bool included = std::ranges::find(includes, tab.name) != includes.end();
+        const bool fullScore = !included && zub::score::isFullScore(tab.name);
         const QString note =
-            included ? QString()
-                     : tr("The song has no \\lilypondfile{%1} line: this score is not printed.")
-                           .arg(toQString(tab.name));
+            included    ? QString()
+            : fullScore ? tr("All instruments of the whole song; not printed in its chord sheet")
+                        : tr("The song has no \\lilypondfile{%1} line: this score is not printed.")
+                              .arg(toQString(tab.name));
         tabs_->tabBar()->setTabTextColor(
-            index, included ? QColor() : tabs_->palette().color(QPalette::PlaceholderText));
+            index,
+            included || fullScore ? QColor() : tabs_->palette().color(QPalette::PlaceholderText));
         tabs_->setTabToolTip(index, note);
-        label->setText(included ? tr("Width in song:") : tr("Not in the song"));
+        label->setText(included    ? tr("Width in song:")
+                       : fullScore ? tr("Full score")
+                                   : tr("Not in the song"));
         label->setToolTip(note);
         full->setVisible(included);
         narrow->setVisible(included);
@@ -2124,7 +2130,37 @@ void ScoreTabs::tidyScore() {
     if (!editor || onSongTab() || editor->textEdit()->isReadOnly())
         return;
     const std::string text = editor->editorText();
-    const auto tidy = zub::score::format(text);
+    const std::size_t cursor = editor->cursorByteOffset();
+    auto [begin, end] = editor->selectedByteRange().value_or(std::pair{cursor, cursor});
+    // The full score is also brought into its template: every part of the song for every
+    // instrument, in the order of the song.
+    std::string arranged = text;
+    QString note = tr("Tidied: only spaces and line breaks changed. Save to keep it.");
+    QString problem;
+    const auto index = static_cast<std::size_t>(tabs_->currentIndex() - 1);
+    if (index < scoreTabs_.size() && zub::score::isFullScore(scoreTabs_[index].name)) {
+        const auto sections = zub::fullscore::sections(song_->editorText());
+        const auto result = zub::fullscore::arrange(text, sections, begin);
+        if (result) {
+            const auto behind = zub::fullscore::arrange(text, sections, end);
+            begin = result->cursor;
+            end = behind ? std::max(begin, behind->cursor) : begin;
+            arranged = result->text;
+            note = result->added.empty() ? tr("Tidied. Save to keep it.")
+                                         : tr("Tidied, %n missing part(s) added. Save to keep it.",
+                                              nullptr, static_cast<int>(result->added.size()));
+            if (!result->filled.empty()) {
+                QStringList names;
+                for (const std::string& name : result->filled)
+                    names << toQString(name);
+                note += QLatin1Char(' ') + tr("Too short, filled up with rests: %1.")
+                                               .arg(names.join(QStringLiteral(", ")));
+            }
+        } else {
+            problem = tr("The parts were not put in order: %1.").arg(toQString(result.error()));
+        }
+    }
+    const auto tidy = zub::score::format(arranged);
     if (!tidy) {
         emit statusMessage(tr("Not tidied: the score could not be read. Do its { } and << >> "
                               "match?"),
@@ -2132,18 +2168,15 @@ void ScoreTabs::tidyScore() {
         return;
     }
     if (*tidy == text) {
-        emit statusMessage(tr("The score is tidy already."), 5000);
+        emit statusMessage(problem.isEmpty() ? tr("The score is tidy already.") : problem, 8000);
         return;
     }
     // The cursor and the selection stay at their notes.
-    const std::size_t cursor = editor->cursorByteOffset();
-    const auto [begin, end] = editor->selectedByteRange().value_or(std::pair{cursor, cursor});
-    const std::size_t newBegin = zub::score::formattedPosition(text, *tidy, begin);
+    const std::size_t newBegin = zub::score::formattedPosition(arranged, *tidy, begin);
     const std::size_t newEnd =
-        begin == end ? newBegin : zub::score::formattedPosition(text, *tidy, end, true);
+        begin == end ? newBegin : zub::score::formattedPosition(arranged, *tidy, end, true);
     if (editor->replaceScoreText(*tidy, newBegin, newEnd))
-        emit statusMessage(tr("Tidied: only spaces and line breaks changed. Save to keep it."),
-                           8000);
+        emit statusMessage(problem.isEmpty() ? note : problem, 8000);
 }
 
 void ScoreTabs::splitDrumVoices() {
@@ -2485,6 +2518,17 @@ void ScoreTabs::newScore() {
     // The file is <Song><Part>.ly (the songbook's naming): only the part name is asked for.
     QDialog dialog(tabs_->window());
     dialog.setWindowTitle(tr("New Score"));
+    auto* partChoice = new QRadioButton(tr("A part of the song"));
+    partChoice->setToolTip(tr("Printed in the song's chord sheet: a riff, an intro, a solo"));
+    partChoice->setChecked(true);
+    auto* fullChoice = new QRadioButton(tr("Full score"));
+    fullChoice->setObjectName(QStringLiteral("newScoreFull"));
+    const std::string fullFile = zub::score::scoreFileName(stem, zub::score::fullScorePart);
+    fullChoice->setEnabled(!taken(fullFile));
+    fullChoice->setToolTip(fullChoice->isEnabled()
+                               ? tr("All instruments of the whole song; not printed in its chord "
+                                    "sheet")
+                               : tr("%1 already exists.").arg(toQString(folder + fullFile)));
     auto* part = new QLineEdit;
     part->setPlaceholderText(tr("e.g. Intro, Solo, Verse"));
     part->setToolTip(tr("The score's file is the song's file name followed by the part name. "
@@ -2498,7 +2542,9 @@ void ScoreTabs::newScore() {
     fileLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     auto* layout = new QFormLayout(&dialog);
+    layout->addRow(partChoice);
     layout->addRow(tr("Part name:"), part);
+    layout->addRow(fullChoice);
     layout->addRow(tr("Instrument:"), instrument);
     layout->addRow(fileLabel);
     layout->addRow(buttons);
@@ -2513,8 +2559,13 @@ void ScoreTabs::newScore() {
         const auto name = zub::score::partName(toStdString(typed));
         file.clear();
         QString message;
-        if (!name) {
+        part->setEnabled(partChoice->isChecked());
+        if (fullChoice->isChecked()) {
+            file = fullFile;
+        } else if (!name) {
             message = tr("Use only letters, digits and spaces.");
+        } else if (zub::score::isReservedPart(*name)) {
+            message = tr("This name is the full score's: choose \"Full score\" instead.");
         } else {
             file = zub::score::scoreFileName(stem, *name);
             if (!validScoreName(folder + file))
@@ -2530,6 +2581,7 @@ void ScoreTabs::newScore() {
             file.clear();
     };
     connect(part, &QLineEdit::textChanged, &dialog, check);
+    connect(fullChoice, &QRadioButton::toggled, &dialog, check);
     if (taken(zub::score::scoreFileName(stem, "")))
         part->setText(QStringLiteral("Intro"));
     check();
@@ -2539,29 +2591,40 @@ void ScoreTabs::newScore() {
     const std::string name = folder + file;
 
     auto* score = new SongEditor(newScorePath(name), repository_, nullptr, SongEditor::Kind::Score);
-    const auto skeleton =
-        zub::score::newScore(instrument->currentIndex() == 2   ? zub::score::NewScoreKind::Drums
-                             : instrument->currentIndex() == 1 ? zub::score::NewScoreKind::Bass
-                                                               : zub::score::NewScoreKind::Guitar);
-    score->openNew(skeleton.text);
-    score->setCursorByteOffset(skeleton.cursor);
+    const auto open = [score](const auto& skeleton) {
+        score->openNew(skeleton.text);
+        score->setCursorByteOffset(skeleton.cursor);
+    };
+    const int chosen = instrument->currentIndex();
+    if (zub::score::isFullScore(name))
+        open(zub::fullscore::newText(zub::fullscore::sections(song_->editorText()),
+                                     chosen == 2   ? zub::score::StaffKind::Drums
+                                     : chosen == 1 ? zub::score::StaffKind::Bass
+                                                   : zub::score::StaffKind::Guitar));
+    else
+        open(zub::score::newScore(chosen == 2   ? zub::score::NewScoreKind::Drums
+                                  : chosen == 1 ? zub::score::NewScoreKind::Bass
+                                                : zub::score::NewScoreKind::Guitar));
 
-    // The reference goes on a new line at the cursor, as one undo step of the song.
-    QPlainTextEdit* edit = song_->textEdit();
-    QTextCursor cursor = edit->textCursor();
-    const QString reference =
-        QStringLiteral("\\lilypondfile{") + toQString(name) + QLatin1Char('}');
-    cursor.beginEditBlock();
-    if (cursor.block().text().trimmed().isEmpty()) {
-        cursor.movePosition(QTextCursor::StartOfBlock);
-        cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-        cursor.insertText(reference);
-    } else {
-        cursor.movePosition(QTextCursor::EndOfBlock);
-        cursor.insertText(QLatin1Char('\n') + reference);
+    // The reference goes on a new line at the cursor, as one undo step of the song. The full score
+    // is no part of the chord sheet.
+    if (!zub::score::isFullScore(name)) {
+        QPlainTextEdit* edit = song_->textEdit();
+        QTextCursor cursor = edit->textCursor();
+        const QString reference =
+            QStringLiteral("\\lilypondfile{") + toQString(name) + QLatin1Char('}');
+        cursor.beginEditBlock();
+        if (cursor.block().text().trimmed().isEmpty()) {
+            cursor.movePosition(QTextCursor::StartOfBlock);
+            cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+            cursor.insertText(reference);
+        } else {
+            cursor.movePosition(QTextCursor::EndOfBlock);
+            cursor.insertText(QLatin1Char('\n') + reference);
+        }
+        cursor.endEditBlock();
+        edit->setTextCursor(cursor);
     }
-    cursor.endEditBlock();
-    edit->setTextCursor(cursor);
 
     addScoreTab(name, score);
     tabs_->setCurrentIndex(scoreTabIndex(name));

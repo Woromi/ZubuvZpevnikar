@@ -155,6 +155,20 @@ TEST_CASE("fretboard positionsAt in odd places", "[fretboard]") {
     }
 }
 
+TEST_CASE("chord names and words carry their duration on", "[fretboard]") {
+    // As LilyPond 2.24 does (measured with ly:music-length).
+    const auto at = [](const std::string& before) {
+        return fb::effectiveDuration(before + " b = { ", before.size() + 7);
+    };
+    CHECK(at("a = \\chordmode { c1 | e2.:m7.5-/g | r }") == "2.");
+    CHECK(at("a = \\chordmode { \\repeat unfold 8 { c1:7 } \\time 3/4 }") == "1");
+    CHECK(at("a = \\lyricmode { \\set stanza = \"1.\" \"4 La...\"1*8 \\skip 1*2 }") == "1*8");
+    CHECK(at("a = \\lyricmode { Wa4 -- ter8. la }") == "8.");
+    CHECK(at("a = \\chordmode { c1 } d = { e8 }") == "8");
+    CHECK(at("a = \\chordmode { c1 \\key c \\major \\transpose c d { \\repeat volta 2 { f } } }") ==
+          "1");
+}
+
 TEST_CASE("fretboard effectiveDuration", "[fretboard]") {
     CHECK(fb::effectiveDuration("", 0) == "4");
     CHECK(fb::effectiveDuration("e\\1 g\\2", 7) == "4");

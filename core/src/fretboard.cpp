@@ -1,4 +1,5 @@
 #include "scorescan.hpp"
+#include "scorevariables.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -54,10 +55,6 @@ bool inCommentOrString(std::string_view line, std::size_t cursor) {
 }
 
 namespace {
-
-std::string durationText(std::string_view text, const Event& e) {
-    return std::string(text.substr(e.durBegin, e.durEnd - e.durBegin));
-}
 
 // Spaces so that a token inserted at `at` touches nothing; returns the new line and the cursor
 // after the token.
@@ -259,38 +256,21 @@ TuningAt tuningAt(std::string_view text, std::size_t cursor) {
     const std::string code = blankComments(text);
     const std::size_t scoreBegin = all.front().begin;
 
-    // The staff's variable: music that is a bare `\name` after the head and the \with.
-    const auto variableOf = [&](const score::Staff& staff) -> std::string {
-        std::size_t i = staff.withClose != score::noPosition ? staff.withClose + 1 : staff.headEnd;
-        while (i < staff.end && std::isspace(static_cast<unsigned char>(code[i])))
-            ++i;
-        if (i >= staff.end || code[i] != '\\')
-            return {};
-        std::size_t e = i + 1;
-        while (e < staff.end && std::isalpha(static_cast<unsigned char>(code[e])))
-            ++e;
-        std::size_t rest = e;
-        while (rest < staff.end && std::isspace(static_cast<unsigned char>(code[rest])))
-            ++rest;
-        return rest >= staff.end && e > i + 1 ? code.substr(i + 1, e - i - 1) : std::string();
-    };
-
     // The text no staff owns: staves and the variables they play blanked.
     std::string outside = code;
     const auto blank = [&](std::size_t b, std::size_t e) {
         for (std::size_t k = b; k < e && k < outside.size(); ++k)
             outside[k] = ' ';
     };
-    std::vector<std::string> variables(all.size());
-    std::vector<std::optional<std::pair<std::size_t, std::size_t>>> definitions(all.size());
+    // The variables each staff plays: `\new TabStaff \riff`, `{ \bassIntro \bassVerseOne }`.
+    std::vector<std::vector<std::pair<std::size_t, std::size_t>>> definitions(all.size());
     for (std::size_t i = 0; i < all.size(); ++i) {
         blank(all[i].begin, all[i].end);
-        variables[i] = variableOf(all[i]);
-        if (!variables[i].empty()) {
-            definitions[i] = variableDefinition(code, variables[i], scoreBegin);
-            if (definitions[i])
-                blank(definitions[i]->first, definitions[i]->second);
-        }
+        for (const auto& reference : score::detail::references(code, all[i].headEnd, all[i].end))
+            if (const auto range = variableDefinition(code, reference.name, scoreBegin))
+                definitions[i].push_back(*range);
+        for (const auto& [begin, end] : definitions[i])
+            blank(begin, end);
     }
     const auto global = mentionedTuning(outside);
 
@@ -305,9 +285,9 @@ TuningAt tuningAt(std::string_view text, std::size_t cursor) {
             return r;
         }
         auto own = mentionedTuning(code.substr(staff.begin, staff.end - staff.begin));
-        if (!own && definitions[i])
-            own = mentionedTuning(
-                code.substr(definitions[i]->first, definitions[i]->second - definitions[i]->first));
+        for (const auto& [begin, end] : definitions[i])
+            if (!own)
+                own = mentionedTuning(code.substr(begin, end - begin));
         if (!own)
             own = global;
         if (own)
@@ -322,7 +302,9 @@ TuningAt tuningAt(std::string_view text, std::size_t cursor) {
     // Inside the definition of a variable: the staves that play it must agree.
     std::optional<TuningAt> agreed;
     for (std::size_t i = 0; i < all.size(); ++i) {
-        if (!definitions[i] || cursor < definitions[i]->first || cursor > definitions[i]->second)
+        if (std::ranges::none_of(definitions[i], [cursor](const auto& range) {
+                return range.first <= cursor && cursor <= range.second;
+            }))
             continue;
         const TuningAt r = tuningOfStaff(i);
         if (agreed && agreed->tuning != r.tuning)
@@ -468,12 +450,16 @@ std::optional<Replacement> replacePitches(std::string_view text, std::size_t eve
 }
 
 std::string effectiveDuration(std::string_view text, std::size_t cursor) {
-    std::string last = "4";
-    for (const Event& e : scan(text, Names::Any)) {
-        if (e.durEnd > e.durBegin && e.durEnd <= cursor)
-            last = durationText(text, e);
-    }
-    return last;
+    std::size_t begin = 0, end = 0;
+    const auto take = [&](const auto& e) {
+        if (e.durEnd > e.durBegin && e.durEnd <= cursor && e.durEnd > end) {
+            begin = e.durBegin;
+            end = e.durEnd;
+        }
+    };
+    std::ranges::for_each(scan(text, Names::Any), take);
+    std::ranges::for_each(scan_detail::scanNamed(text), take);
+    return end == 0 ? "4" : std::string(text.substr(begin, end - begin));
 }
 
 std::optional<Insertion> carriedDurationFix(std::string_view text, std::size_t from,

@@ -67,8 +67,8 @@ struct Outline {
 
 // Reads the parts between \beginsong and \endsong (the whole text when there is none). Comments
 // are ignored. Chords switched off outside the parts (\chordsoff before a verse) carry into the
-// following parts, as in TeX.
-Outline outline(std::string_view songText);
+// following parts, as in TeX. `columns`: where a shown line is cut.
+Outline outline(std::string_view songText, std::size_t columns = kShownColumns);
 
 // The text with the edits made. They must lie inside the text and must not overlap; their order
 // does not matter.

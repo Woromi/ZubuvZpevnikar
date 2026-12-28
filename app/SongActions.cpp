@@ -42,7 +42,8 @@ SongActions::SongActions(QWidget* window, Hooks hooks)
     tidyAction_ = new QAction(QIcon::fromTheme(QStringLiteral("tools-wizard")), tr("Tidy"), this);
     tidyAction_->setToolTip(tr("Tidy the song with chords_converter: repeated choruses, chord "
                                "positions. On a score's tab: its indentation and spaces, each bar "
-                               "of drums on its own line (one undo step)"));
+                               "of drums on its own line; in the full score also the missing parts "
+                               "of the song, in its order (one undo step)"));
     connect(tidyAction_, &QAction::triggered, this, [this] {
         if (scoreTab_)
             emit scoreTidyRequested();

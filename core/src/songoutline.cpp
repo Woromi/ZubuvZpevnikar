@@ -164,7 +164,7 @@ bool dropsArguments(std::string_view name) {
 }
 
 // One source line as printed: chords placed over the text, markup removed.
-ShownLine shownLine(std::string_view line) {
+ShownLine shownLine(std::string_view line, std::size_t columns) {
     ShownLine shown;
     std::string& text = shown.text;
     const auto space = [&text] {
@@ -236,15 +236,15 @@ ShownLine shownLine(std::string_view line) {
         text.pop_back();
     while (!shown.chords.empty() && shown.chords.back() == ' ')
         shown.chords.pop_back();
-    if (codePoints(text) > kShownColumns) {
-        text.resize(firstCodePoints(text, kShownColumns - 1).size());
+    if (codePoints(text) > columns) {
+        text.resize(firstCodePoints(text, columns - 1).size());
         while (!text.empty() && text.back() == ' ')
             text.pop_back();
         text += "…";
     }
-    if (codePoints(shown.chords) > kShownColumns) {
+    if (codePoints(shown.chords) > columns) {
         // whole chords only, no "…": the dots belong to the lyrics
-        const std::size_t cut = firstCodePoints(shown.chords, kShownColumns).size();
+        const std::size_t cut = firstCodePoints(shown.chords, columns).size();
         if (shown.chords[cut] != ' ') {
             const auto gap = shown.chords.rfind(' ', cut);
             shown.chords.resize(gap == std::string::npos ? 0 : gap);
@@ -257,11 +257,11 @@ ShownLine shownLine(std::string_view line) {
     return shown;
 }
 
-std::vector<ShownLine> shownLines(std::string_view body) {
+std::vector<ShownLine> shownLines(std::string_view body, std::size_t columns) {
     std::vector<ShownLine> lines;
     for (std::size_t from = 0; from < body.size() && lines.size() < kShownLines;) {
         const auto newline = std::min(body.find('\n', from), body.size());
-        auto shown = shownLine(body.substr(from, newline - from));
+        auto shown = shownLine(body.substr(from, newline - from), columns);
         if (!shown.text.empty() || !shown.chords.empty())
             lines.push_back(std::move(shown));
         from = newline + 1;
@@ -290,7 +290,7 @@ int lineAt(std::string_view text, std::size_t offset) {
 
 } // namespace
 
-Outline outline(std::string_view songText) {
+Outline outline(std::string_view songText, std::size_t columns) {
     const std::string blanked = blankComments(songText);
     const std::string_view text = blanked;
     Outline result;
@@ -414,7 +414,7 @@ Outline outline(std::string_view songText) {
             const std::string_view body = song.substr(after, endAt - after);
             for (std::size_t from = 0; from < body.size();) {
                 const auto newline = std::min(body.find('\n', from), body.size());
-                const auto shown = shownLine(body.substr(from, newline - from));
+                const auto shown = shownLine(body.substr(from, newline - from), columns);
                 if (!shown.text.empty() || !shown.chords.empty())
                     ++part.lines;
                 from = newline + 1;
@@ -422,7 +422,7 @@ Outline outline(std::string_view songText) {
             const PartChords chords = chordsIn(body, songChords);
             part.chords = chords.chords;
             part.chordsOffPartWay = chords.offPartWay;
-            part.shown = shownLines(body);
+            part.shown = shownLines(body, columns);
             if (kind == "chorus") {
                 latestChorus = chorusNumber;
                 part.name = chorusName(chorusNumber);

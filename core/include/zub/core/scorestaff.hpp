@@ -13,8 +13,8 @@ namespace zub::score {
 
 enum class StaffKind { Guitar, Bass, Banjo, Drums };
 
-// The staff whose text (`\new TabStaff { ... }`) the cursor is in or at the edge of, else the
-// score's only one.
+// The staff whose text (`\new TabStaff { ... }`) the cursor is in or at the edge of, else the one
+// that plays the variable the cursor is in, else the score's only one.
 std::optional<std::size_t> staffAt(std::string_view text, std::size_t cursor);
 
 // Is there music in the staff that would be lost: a note, or a variable of the text? Rests are
