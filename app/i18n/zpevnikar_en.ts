@@ -219,6 +219,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>Tidied, %n missing part(s) added. Save to keep it.</source>
+        <translation>
+            <numerusform>Tidied, %n missing part added. Save to keep it.</numerusform>
+            <numerusform>Tidied, %n missing parts added. Save to keep it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n passage(s) not split: only whole bars of plain drum notes can be, without slurs or tuplets.</source>
         <translation>
             <numerusform>%n passage not split: only whole bars of plain drum notes can be, without slurs or tuplets.</numerusform>

@@ -40,6 +40,8 @@ public:
     struct BuildInput {
         std::string text;
         std::map<std::string, std::string> songs;
+        // Copies of scores ("Artist/X.ly" -> text) the song copies print.
+        std::map<std::string, std::string> scores;
     };
     // Makes the build input from the shown book's text (nullopt: not built, after a message);
     // without one the text is built as it is.
@@ -96,7 +98,7 @@ private:
     QByteArray output_;
     bool cancelled_ = false; // the running build was stopped by Cancel
 
-    QHBoxLayout* row_ = nullptr; // the top row: leading widget, status, Build Preview, Cancel
+    QHBoxLayout* row_ = nullptr; // the top row: leading widget, Build Preview, Cancel
     QLabel* status_ = nullptr;
     QPushButton* build_ = nullptr;
     QPushButton* cancel_ = nullptr;

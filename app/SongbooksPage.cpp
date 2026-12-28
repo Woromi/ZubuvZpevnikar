@@ -80,6 +80,9 @@
 #include <set>
 #include <utility>
 #include <zub/core/booktranspose.hpp>
+#include <zub/core/fretboard.hpp>
+#include <zub/core/fullscore.hpp>
+#include <zub/core/instrumentbook.hpp>
 #include <zub/core/latex.hpp>
 #include <zub/core/library.hpp>
 #include <zub/core/package.hpp>
@@ -232,6 +235,51 @@ TransposePlan planTranspose(const std::string& name, std::optional<zub::booktran
     return plan;
 }
 
+// "drums": in the title and the status line of an instrument's book.
+QString instrumentName(zub::score::StaffKind instrument) {
+    switch (instrument) {
+    case zub::score::StaffKind::Bass:
+        return SongbooksPage::tr("bass");
+    case zub::score::StaffKind::Banjo:
+        return SongbooksPage::tr("banjo");
+    case zub::score::StaffKind::Drums:
+        return SongbooksPage::tr("drums");
+    case zub::score::StaffKind::Guitar:
+        break;
+    }
+    return SongbooksPage::tr("guitar");
+}
+// Of the exported file, in every language.
+QString instrumentSuffix(zub::score::StaffKind instrument) {
+    switch (instrument) {
+    case zub::score::StaffKind::Bass:
+        return QStringLiteral("bass");
+    case zub::score::StaffKind::Banjo:
+        return QStringLiteral("banjo");
+    case zub::score::StaffKind::Drums:
+        return QStringLiteral("drums");
+    case zub::score::StaffKind::Guitar:
+        break;
+    }
+    return QStringLiteral("guitar");
+}
+// Its tabs are written in the shapes of the song's capo.
+bool hasCapo(zub::score::StaffKind instrument) {
+    return instrument == zub::score::StaffKind::Guitar || instrument == zub::score::StaffKind::Banjo;
+}
+// The song's full score, a file beside it.
+std::string fullScoreName(const std::filesystem::path& song) {
+    return zub::score::scoreFileName(toStdString(toQString(song.stem())),
+                                     zub::score::fullScorePart);
+}
+std::filesystem::path fullScorePath(const zub::SongEntry& song) {
+    return song.path.parent_path() / toPath(toQString(fullScoreName(song.path)));
+}
+bool hasFullScore(const zub::SongEntry& song) {
+    std::error_code ec;
+    return std::filesystem::is_regular_file(fullScorePath(song), ec);
+}
+
 std::map<std::string, const zub::SongEntry*> songIndex(const SongTableModel& model) {
     std::map<std::string, const zub::SongEntry*> index;
     for (int row = 0; row < model.rowCount(); ++row)
@@ -364,7 +412,7 @@ void SongbooksPage::buildUi() {
         const bool exporting = ok && id == pendingExport_ && id == id_ && preview_->upToDate();
         pendingExport_.clear();
         if (exporting)
-            exporter_->savePdf(preview_->pdf(), toQString(pathOf(id_).stem()), preview_->report());
+            exporter_->savePdf(preview_->pdf(), exportStem(), preview_->report());
     });
 
     splitter_ = new QSplitter(Qt::Horizontal, this);
@@ -644,6 +692,9 @@ QWidget* SongbooksPage::buildPreviewPane() {
     auto* choices = new QWidget(pane);
     auto* row = new QHBoxLayout(choices);
     row->setContentsMargins(0, 0, 0, 0);
+    instrument_ = new QComboBox(pane);
+    instrument_->setObjectName(QStringLiteral("bookInstrument"));
+    row->addWidget(instrument_);
     bookKey_ = new QComboBox(pane);
     bookKey_->addItem(tr("Keys as written"), QString());
     for (const bool minor : {false, true})
@@ -682,6 +733,17 @@ QWidget* SongbooksPage::buildPreviewPane() {
     preview_->setLeading(choices);
     preview_->setComposer([this](const std::string& text) { return composeBuild(text); });
     layout->addWidget(preview_, 1);
+    connect(instrument_, &QComboBox::currentIndexChanged, this, [this] {
+        if (loading_ || id_.isEmpty())
+            return;
+        const int chosen = instrument_->currentData().toInt();
+        if (chosen < 0)
+            instruments_.erase(id_);
+        else
+            instruments_[id_] = static_cast<zub::score::StaffKind>(chosen);
+        showTransposeChoice();
+        rebuildTree();
+    });
     connect(bookKey_, &QComboBox::currentIndexChanged, this,
             [this] { onTransposeChoiceChanged(); });
     connect(transposeMode_, &QComboBox::currentIndexChanged, this,
@@ -1159,7 +1221,7 @@ void SongbooksPage::exportPdf() {
     if (id_.isEmpty() || text_.empty())
         return;
     if (preview_->upToDate()) {
-        exporter_->savePdf(preview_->pdf(), toQString(pathOf(id_).stem()), preview_->report());
+        exporter_->savePdf(preview_->pdf(), exportStem(), preview_->report());
         return;
     }
     rightTabs_->setCurrentWidget(preview_->parentWidget());
@@ -1192,6 +1254,12 @@ bool validFolder(const QString& folder) {
     return valid.match(folder).hasMatch();
 }
 
+// Without a folder the book gets its own, named like it (velkyzpevnik/velkyzpevnik.tex): its
+// build.sh and cover are there.
+QString folderOr(const QString& folder, const QString& stem) {
+    return folder.isEmpty() ? stem : folder;
+}
+
 } // namespace
 
 void SongbooksPage::newSongbook() {
@@ -1214,7 +1282,7 @@ void SongbooksPage::newSongbook() {
             folder->addItem(name);
     }
     folder->setCurrentText(QString());
-    folder->lineEdit()->setPlaceholderText(tr("e.g. tabory/2027 or interpreti/kabat"));
+    folder->lineEdit()->setPlaceholderText(tr("like the file, or e.g. tabory/2027"));
     auto* stem = new QLineEdit(&dialog);
     stem->setPlaceholderText(tr("letters, digits, - and _"));
     auto* bookClass = new QComboBox(&dialog);
@@ -1273,8 +1341,8 @@ void SongbooksPage::newSongbook() {
     });
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-        const QString folderName = folder->currentText().trimmed();
         const QString stemName = stem->text().trimmed();
+        const QString folderName = folderOr(folder->currentText().trimmed(), stemName);
         if (!validFolder(folderName) || !validStem(stemName)) {
             QMessageBox::information(&dialog, tr("New Songbook"),
                                      tr("The folder and the file name may only use letters, "
@@ -1295,8 +1363,8 @@ void SongbooksPage::newSongbook() {
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    const QString folderName = folder->currentText().trimmed();
     const QString stemName = stem->text().trimmed();
+    const QString folderName = folderOr(folder->currentText().trimmed(), stemName);
     const std::filesystem::path dir =
         root_ / zub::bookfile::booksFolder(root_) / toPath(folderName);
     zub::bookfile::Settings settings;
@@ -1424,8 +1492,8 @@ void SongbooksPage::duplicateSongbook() {
             .trimmed();
     if (!ok || target.isEmpty())
         return;
-    const QString folderName = target.section(QLatin1Char('/'), 0, -2);
     const QString stemName = target.section(QLatin1Char('/'), -1);
+    const QString folderName = folderOr(target.section(QLatin1Char('/'), 0, -2), stemName);
     if (!validFolder(folderName) || !validStem(stemName)) {
         QMessageBox::information(this, tr("Duplicate"),
                                  tr("The folder and the file name may only use letters, digits, "
@@ -1597,6 +1665,8 @@ void SongbooksPage::showTransposeChoice() {
     transposeMode_->setEnabled(shown);
 
     // What the preview builds, for people, and the signature that tells builds apart.
+    const auto instrument = instrumentChoice();
+    const QString part = instrument ? instrumentName(*instrument) : QString();
     QString variant;
     if (choice.key) {
         const QString key = displayKey(*choice.key, false);
@@ -1619,6 +1689,10 @@ void SongbooksPage::showTransposeChoice() {
         for (const auto& [name, semitones] : choice.fixed)
             signature += "/" + name + "=" + std::to_string(semitones);
     }
+    if (instrument) {
+        variant = variant.isEmpty() ? part : part + QStringLiteral(", ") + variant;
+        signature += "/" + toStdString(instrumentSuffix(*instrument));
+    }
     preview_->setVariant(variant, signature);
     updateTransposeWarning();
 }
@@ -1637,8 +1711,19 @@ void SongbooksPage::onTransposeChoiceChanged() {
 
 std::optional<BookPreview::BuildInput> SongbooksPage::composeBuild(const std::string& text) {
     namespace bt = zub::booktranspose;
-    BookPreview::BuildInput input{text, {}};
-    const auto choice = transposeChoice();
+    BookPreview::BuildInput input{text, {}, {}};
+    std::vector<std::string> names = allSongNames();
+    auto choice = transposeChoice();
+    if (const auto instrument = instrumentChoice()) {
+        auto made = composeInstrument(*instrument);
+        if (!made)
+            return std::nullopt;
+        input = std::move(*made);
+        std::erase_if(names, [&](const std::string& name) { return !input.songs.contains(name); });
+        // No capo to move or to drop: these parts are written as they sound.
+        if (!hasCapo(*instrument))
+            choice.mode = bt::Mode::Chords;
+    }
     if (!choice.active())
         return input;
     QStringList problems;
@@ -1649,7 +1734,7 @@ std::optional<BookPreview::BuildInput> SongbooksPage::composeBuild(const std::st
             problems << toQString(edited.error());
     }
     const auto songs = songIndex(*model_);
-    for (const std::string& name : allSongNames()) {
+    for (const std::string& name : names) {
         const auto it = songs.find(name);
         const auto plan = planTranspose(name, choice.key, choice.mode, choice.fixed,
                                         it == songs.end() ? nullptr : it->second);
@@ -1659,7 +1744,10 @@ std::optional<BookPreview::BuildInput> SongbooksPage::composeBuild(const std::st
             continue;
         std::optional<zub::bookfile::SongTranspose> line = plan.line;
         if (plan.kind == Kind::Moves && plan.viaCapo) {
-            const auto songText = zub::readTextFile(it->second->path);
+            const auto copy = input.songs.find(name);
+            const auto songText = copy != input.songs.end()
+                                      ? std::expected<std::string, std::string>(copy->second)
+                                      : zub::readTextFile(it->second->path);
             if (songText)
                 if (auto raised = bt::raiseCapo(*songText, plan.semitones, plan.german)) {
                     input.songs[name] = std::move(*raised);
@@ -1678,6 +1766,141 @@ std::optional<BookPreview::BuildInput> SongbooksPage::composeBuild(const std::st
             tr("The songbook can't be transposed:\n\n%1").arg(problems.join(QLatin1Char('\n'))));
         return std::nullopt;
     }
+    return input;
+}
+
+std::optional<zub::score::StaffKind> SongbooksPage::instrumentChoice() const {
+    const auto it = instruments_.find(id_);
+    return it == instruments_.end() ? std::nullopt : std::optional(it->second);
+}
+
+QString SongbooksPage::exportStem() const {
+    const QString stem = toQString(pathOf(id_).stem());
+    const auto instrument = instrumentChoice();
+    return instrument ? stem + QLatin1Char('-') + instrumentSuffix(*instrument) : stem;
+}
+
+std::expected<std::string, std::string>
+SongbooksPage::readFullScore(const zub::SongEntry& song) {
+    auto text = zub::readTextFile(fullScorePath(song));
+    if (text)
+        std::erase(*text, '\r');
+    return text;
+}
+
+void SongbooksPage::updateInstruments() {
+    using zub::score::StaffKind;
+    songInstruments_.clear();
+    std::set<StaffKind> all;
+    const auto songs = songIndex(*model_);
+    for (const std::string& name : allSongNames()) {
+        const auto it = songs.find(name);
+        if (it == songs.end() || !hasFullScore(*it->second))
+            continue;
+        const auto score = readFullScore(*it->second);
+        const auto found = score ? zub::fullscore::instruments(*score)
+                                 : std::unexpected(score.error());
+        songInstruments_[name] = found ? std::optional(*found) : std::nullopt;
+        if (found)
+            all.insert(found->begin(), found->end());
+    }
+    const auto chosen = instrumentChoice();
+    const bool gone = chosen && !all.contains(*chosen);
+    if (gone)
+        instruments_.erase(id_);
+    {
+        const QSignalBlocker blocker(instrument_);
+        instrument_->clear();
+        instrument_->addItem(tr("Chord sheets"), -1);
+        for (const auto& [kind, text] : {std::pair{StaffKind::Guitar, tr("Guitar part")},
+                                         std::pair{StaffKind::Bass, tr("Bass part")},
+                                         std::pair{StaffKind::Banjo, tr("Banjo part")},
+                                         std::pair{StaffKind::Drums, tr("Drum part")}})
+            if (all.contains(kind))
+                instrument_->addItem(text, int(kind));
+        if (chosen && !gone)
+            instrument_->setCurrentIndex(instrument_->findData(int(*chosen)));
+    }
+    instrument_->setEnabled(!all.empty());
+    instrument_->setToolTip(
+        all.empty()
+            ? tr("No song of this songbook has an instrument in its full score yet. To make one, "
+                 "open a song, choose New Score and Full score, and write the notes there.")
+            : tr("Makes this songbook for one instrument, for this preview and export only "
+                 "(nothing is saved): its part from each song's full score, with the chords and "
+                 "the words, on A4. Songs without such a part are left out."));
+    if (gone)
+        showTransposeChoice();
+}
+
+std::expected<std::optional<std::string>, std::string>
+SongbooksPage::instrumentPart(const zub::SongEntry& song, zub::score::StaffKind instrument) {
+    if (!hasFullScore(song))
+        return std::nullopt;
+    const auto score = readFullScore(song);
+    if (!score)
+        return std::unexpected(score.error());
+    const std::string key = song.meta.value("key");
+    return zub::fullscore::instrumentPart(
+        *score, instrument,
+        hasCapo(instrument) ? 0 : zub::score::songCapo(song.meta.value("cap")),
+        zub::score::germanNames(zub::mainLanguage(song.meta.value("lang"))),
+        zub::fretboard::prefersFlats(key));
+}
+
+std::optional<BookPreview::BuildInput>
+SongbooksPage::composeInstrument(zub::score::StaffKind instrument) {
+    BookPreview::BuildInput input;
+    const auto songs = songIndex(*model_);
+    std::vector<zub::songbook::Section> sections;
+    QStringList problems;
+    for (const auto& section : book_.sections) {
+        sections.push_back({section.name, {}});
+        for (const std::string& name : section.songs) {
+            const auto it = songs.find(name);
+            if (it == songs.end())
+                continue;
+            if (!input.songs.contains(name)) {
+                const zub::SongEntry& song = *it->second;
+                auto part = instrumentPart(song, instrument);
+                if (part && !*part)
+                    continue; // left out: it has none
+                const auto text = zub::readTextFile(song.path);
+                const std::string score =
+                    name.substr(0, name.rfind('/') + 1) + fullScoreName(song.path);
+                auto copy = text ? zub::instrumentbook::songCopy(*text, score, hasCapo(instrument))
+                                 : std::unexpected(text.error());
+                if (!part || !copy) {
+                    problems << toQString(name) + QStringLiteral(": ") +
+                                    toQString(part ? copy.error() : part.error());
+                    continue;
+                }
+                input.songs[name] = std::move(*copy);
+                input.scores[score] = std::move(**part);
+            }
+            sections.back().songs.push_back(name);
+        }
+    }
+    if (!problems.isEmpty()) {
+        QMessageBox::warning(this, instrument_->currentText(),
+                             tr("The full scores of these songs can't be read:\n\n%1")
+                                 .arg(problems.join(QLatin1Char('\n'))));
+        return std::nullopt;
+    }
+    if (input.songs.empty()) {
+        QMessageBox::information(
+            this, instrument_->currentText(),
+            tr("No song of this songbook has this instrument in its full score.\n\nOpen a song, "
+               "choose New Score and Full score, and write the instrument's notes there."));
+        return std::nullopt;
+    }
+    const auto text =
+        zub::instrumentbook::book(settings_, sections, toStdString(instrumentName(instrument)));
+    if (!text) {
+        QMessageBox::warning(this, instrument_->currentText(), toQString(text.error()));
+        return std::nullopt;
+    }
+    input.text = *text;
     return input;
 }
 
@@ -1970,12 +2193,14 @@ bool SongbooksPage::commit(const QString& description) {
 }
 
 void SongbooksPage::rebuildTree() {
+    updateInstruments();
     std::map<std::string, int> rowOfName;
     for (int row = 0; row < model_->rowCount(); ++row)
         if (const zub::SongEntry* song = model_->song(row))
             rowOfName.emplace(song->inputName, row);
     // Songs show their key only while the preview transposes (or a song has its own choice).
     const auto choice = transposeChoice();
+    const auto instrument = instrumentChoice();
     const auto songs = songIndex(*model_);
 
     const int selectedSection = currentSection();
@@ -2039,6 +2264,18 @@ void SongbooksPage::rebuildTree() {
                                                         : plan.songKey + QStringLiteral(", ")) +
                                 plan.note + QStringLiteral(")");
                         dim = true;
+                    }
+                    if (instrument) {
+                        const auto part = songInstruments_.find(name);
+                        const bool readable =
+                            part == songInstruments_.end() || part->second.has_value();
+                        dim = part == songInstruments_.end() || !readable ||
+                              !part->second->contains(*instrument);
+                        if (dim)
+                            text += QStringLiteral("  (") +
+                                    (readable ? tr("no %1").arg(instrumentName(*instrument))
+                                              : tr("full score not readable")) +
+                                    QStringLiteral(")");
                     }
                     auto* item = tree_->addSong(header, sectionUids_[s], name, text, false);
                     if (dim)

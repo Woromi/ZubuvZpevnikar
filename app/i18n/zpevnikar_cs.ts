@@ -2798,8 +2798,16 @@ Balíček zpěvníku: %3</translation>
         <translation>%1 (chybí)</translation>
     </message>
     <message>
+        <source>All instruments of the whole song; not printed in its chord sheet</source>
+        <translation>Všechny nástroje celé písně; v listu s akordy se netiskne</translation>
+    </message>
+    <message>
         <source>The song has no \lilypondfile{%1} line: this score is not printed.</source>
         <translation>Píseň nemá řádek \lilypondfile{%1}: tato notová ukázka se nevytiskne.</translation>
+    </message>
+    <message>
+        <source>Full score</source>
+        <translation>Celá partitura</translation>
     </message>
     <message>
         <source>Not in the song</source>
@@ -2934,6 +2942,26 @@ Balíček zpěvníku: %3</translation>
         </translation>
     </message>
     <message>
+        <source>Tidied. Save to keep it.</source>
+        <translation>Učesáno. Uložením změny zachováte.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Tidied, %n missing part(s) added. Save to keep it.</source>
+        <translation>
+            <numerusform>Učesáno, doplněna %n chybějící část. Uložením změny zachováte.</numerusform>
+            <numerusform>Učesáno, doplněny %n chybějící části. Uložením změny zachováte.</numerusform>
+            <numerusform>Učesáno, doplněno %n chybějících částí. Uložením změny zachováte.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Too short, filled up with rests: %1.</source>
+        <translation>Příliš krátké, doplněno pomlkami: %1.</translation>
+    </message>
+    <message>
+        <source>The parts were not put in order: %1.</source>
+        <translation>Části se nepodařilo seřadit: %1.</translation>
+    </message>
+    <message>
         <source>Not tidied: the score could not be read. Do its { } and &lt;&lt; &gt;&gt; match?</source>
         <translation>Neučesáno: notovou ukázku se nepodařilo přečíst. Mají { } a &lt;&lt; &gt;&gt; své protějšky?</translation>
     </message>
@@ -2970,6 +2998,14 @@ Balíček zpěvníku: %3</translation>
         <translation>Nová notová ukázka</translation>
     </message>
     <message>
+        <source>A part of the song</source>
+        <translation>Část písně</translation>
+    </message>
+    <message>
+        <source>Printed in the song&apos;s chord sheet: a riff, an intro, a solo</source>
+        <translation>Tiskne se v listu s akordy: riff, intro, sólo</translation>
+    </message>
+    <message>
         <source>e.g. Intro, Solo, Verse</source>
         <translation>např. Intro, Solo, Verse</translation>
     </message>
@@ -3000,6 +3036,10 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Use only letters, digits and spaces.</source>
         <translation>Použijte jen písmena, číslice a mezery.</translation>
+    </message>
+    <message>
+        <source>This name is the full score&apos;s: choose &quot;Full score&quot; instead.</source>
+        <translation>Tento název patří celé partituře: zvolte místo něj „Celá partitura“.</translation>
     </message>
     <message>
         <source>&quot;%1&quot; is not a valid name for a score file.</source>
@@ -3558,10 +3598,6 @@ Balíček zpěvníku: %3</translation>
         <translation>Učesání potřebuje chords_converter, který nebyl nalezen: sestavuje se s aplikací (ZUB_BUILD_CONVERTER).</translation>
     </message>
     <message>
-        <source>Tidy the song with chords_converter: repeated choruses, chord positions. On a score&apos;s tab: its indentation and spaces, each bar of drums on its own line (one undo step)</source>
-        <translation>Učesat píseň pomocí chords_converter: opakované refrény, pozice akordů. Na záložce notové ukázky: její odsazení a mezery, každý takt bicích na vlastním řádku (jeden krok Zpět)</translation>
-    </message>
-    <message>
         <source>Make Smaller…</source>
         <translation>Zmenšit…</translation>
     </message>
@@ -3796,6 +3832,10 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>chords_converter wrote no song.</source>
         <translation>chords_converter nezapsal žádnou píseň.</translation>
+    </message>
+    <message>
+        <source>Tidy the song with chords_converter: repeated choruses, chord positions. On a score&apos;s tab: its indentation and spaces, each bar of drums on its own line; in the full score also the missing parts of the song, in its order (one undo step)</source>
+        <translation>Učesat píseň pomocí chords_converter: opakované refrény, pozice akordů. Na záložce notové ukázky: její odsazení a mezery, každý takt bicích na vlastním řádku; u celé partitury také doplní chybějící části písně v jejím pořadí (jeden krok Zpět)</translation>
     </message>
     <message>
         <source>Make It Fit stopped: the song changed (or another action started).</source>
@@ -4320,6 +4360,10 @@ Přesto sestavit? Tyto příkazy poběží s vašimi oprávněními (lualatex -s
         <source>%1: a song copy for a song the book does not have</source>
         <translation>%1: kopie písně, kterou zpěvník nemá</translation>
     </message>
+    <message>
+        <source>%1: not a name of a score</source>
+        <translation>%1: není název notové ukázky</translation>
+    </message>
     <message numerus="yes">
         <source>%n page(s)</source>
         <translation>
@@ -4820,6 +4864,22 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
         <translation>Nelze přečíst %1</translation>
     </message>
     <message>
+        <source>bass</source>
+        <translation>baskytara</translation>
+    </message>
+    <message>
+        <source>banjo</source>
+        <translation>banjo</translation>
+    </message>
+    <message>
+        <source>drums</source>
+        <translation>bicí</translation>
+    </message>
+    <message>
+        <source>guitar</source>
+        <translation>kytara</translation>
+    </message>
+    <message>
         <source>Contents</source>
         <comment>the songbook&apos;s sections and songs</comment>
         <translation>Obsah</translation>
@@ -4863,6 +4923,30 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
         <translation>Odebrat ze zpěvníku</translation>
     </message>
     <message>
+        <source>Chord sheets</source>
+        <translation>Akordy a texty</translation>
+    </message>
+    <message>
+        <source>Guitar part</source>
+        <translation>Part kytary</translation>
+    </message>
+    <message>
+        <source>Bass part</source>
+        <translation>Part baskytary</translation>
+    </message>
+    <message>
+        <source>Banjo part</source>
+        <translation>Part banja</translation>
+    </message>
+    <message>
+        <source>Drum part</source>
+        <translation>Part bicích</translation>
+    </message>
+    <message>
+        <source>Makes this songbook for one instrument, for this preview and export only (nothing is saved): its part from each song&apos;s full score, with the chords and the words, on A4. Songs without such a part are left out.</source>
+        <translation>Udělá z tohoto zpěvníku zpěvník pro jeden nástroj, jen pro tento náhled a export (nic se neukládá): jeho part z celé partitury každé písně, s akordy a textem, na A4. Písně bez takového partu se vynechají.</translation>
+    </message>
+    <message>
         <source>Add to Section</source>
         <translation>Přidat do sekce</translation>
     </message>
@@ -4881,6 +4965,10 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
     <message>
         <source>Not saved: %1</source>
         <translation>Neuloženo: %1</translation>
+    </message>
+    <message>
+        <source>like the file, or e.g. tabory/2027</source>
+        <translation>stejná jako soubor, nebo např. tabory/2027</translation>
     </message>
     <message>
         <source>Writes &lt;file&gt;.tex and a build.sh into the folder. To build it in the song library&apos;s CI as well, add it to .github/workflows.</source>
@@ -4925,6 +5013,26 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
         <translation>Zpěvník nejde transponovat:
 
 %1</translation>
+    </message>
+    <message>
+        <source>No song of this songbook has an instrument in its full score yet. To make one, open a song, choose New Score and Full score, and write the notes there.</source>
+        <translation>Žádná píseň tohoto zpěvníku zatím nemá nástroj v celé partituře. Otevřete píseň, zvolte Nová notová ukázka a Celá partitura a zapište tam noty.</translation>
+    </message>
+    <message>
+        <source>The full scores of these songs can&apos;t be read:
+
+%1</source>
+        <translation>Celé partitury těchto písní nelze přečíst:
+
+%1</translation>
+    </message>
+    <message>
+        <source>No song of this songbook has this instrument in its full score.
+
+Open a song, choose New Score and Full score, and write the instrument&apos;s notes there.</source>
+        <translation>Žádná píseň tohoto zpěvníku nemá tento nástroj v celé partituře.
+
+Otevřete píseň, zvolte Nová notová ukázka a Celá partitura a zapište tam noty nástroje.</translation>
     </message>
     <message>
         <source>For this songbook&apos;s preview and export only; nothing is saved.</source>
@@ -4977,6 +5085,14 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
             <numerusform>%n písně</numerusform>
             <numerusform>%n písní</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>no %1</source>
+        <translation>chybí %1</translation>
+    </message>
+    <message>
+        <source>full score not readable</source>
+        <translation>celou partituru nelze přečíst</translation>
     </message>
     <message numerus="yes">
         <source>in %n section(s)</source>
@@ -5106,10 +5222,6 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
     <message>
         <source>New Songbook</source>
         <translation>Nový zpěvník</translation>
-    </message>
-    <message>
-        <source>e.g. tabory/2027 or interpreti/kabat</source>
-        <translation>např. tabory/2027 nebo interpreti/kabat</translation>
     </message>
     <message>
         <source>letters, digits, - and _</source>

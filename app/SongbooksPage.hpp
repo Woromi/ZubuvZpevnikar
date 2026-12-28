@@ -16,6 +16,8 @@
 #include <vector>
 #include <zub/core/bookfile.hpp>
 #include <zub/core/booktranspose.hpp>
+#include <zub/core/library.hpp>
+#include <zub/core/scorestaff.hpp>
 #include <zub/core/songbook.hpp>
 
 namespace KSyntaxHighlighting {
@@ -172,6 +174,18 @@ private:
         }
     };
     TransposeChoice transposeChoice() const; // the shown book's
+    // The instrument the preview and export are for; none: the chord sheets.
+    std::optional<zub::score::StaffKind> instrumentChoice() const;
+    // Its part of the song's full score; an empty one without a full score or without notes.
+    static std::expected<std::string, std::string> readFullScore(const zub::SongEntry& song);
+    static std::expected<std::optional<std::string>, std::string>
+    instrumentPart(const zub::SongEntry& song, zub::score::StaffKind instrument);
+    // The book of one instrument: its text, song copies and scores (nullopt after a message).
+    std::optional<BookPreview::BuildInput> composeInstrument(zub::score::StaffKind instrument);
+    // Fills the instrument box with those the shown book's songs have notes for (reads their full
+    // scores); a choice that is gone falls back to the chord sheets.
+    void updateInstruments();
+    QString exportStem() const; // "kapela", "kapela-drums"
     void onTransposeChoiceChanged();         // the Key / mode combos
     void showTransposeChoice();              // the combos and the preview from the choice
     // The preview's composer: the book copy's text with a \transposesong line per moved song
@@ -312,9 +326,13 @@ private:
     QPushButton* coverChoose_ = nullptr;
     QPushButton* coverClear_ = nullptr;
     QLabel* warning_ = nullptr;
+    QComboBox* instrument_ = nullptr; // the chord sheets, or one instrument's parts
     QComboBox* bookKey_ = nullptr;
     QComboBox* transposeMode_ = nullptr;
     std::map<QString, TransposeChoice> transposeChoices_; // by book id, this session only
+    std::map<QString, zub::score::StaffKind> instruments_; // likewise
+    // The instruments of the shown book's songs that have a full score; an unreadable one: nullopt.
+    std::map<std::string, std::optional<std::set<zub::score::StaffKind>>> songInstruments_;
     QLabel* transposeWarning_ = nullptr;
     bool packageTransposes_ = false; // the package in use defines \transposesong
     QLabel* sorterWarning_ = nullptr;

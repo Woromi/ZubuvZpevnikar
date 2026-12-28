@@ -24,16 +24,19 @@ BookPreview::BookPreview(SongbookExporter* exporter, QWidget* parent)
     row_ = new QHBoxLayout;
     auto* row = row_;
     status_ = new QLabel(this);
-    // One line beside the transpose combos: cut off when too long, the whole text on hover.
+    // One line below the choices: cut off when too long, the whole text on hover.
     status_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     build_ = new QPushButton(tr("Build Preview"), this);
     build_->setToolTip(tr("Build the whole songbook as a PDF (this can take minutes)"));
     cancel_ = new QPushButton(tr("Cancel"), this);
-    row->addWidget(status_, 1);
+    row->addStretch(1);
     row->addWidget(build_);
     row->addWidget(cancel_);
-    layout->addLayout(row);
-    layout->setAlignment(row, Qt::AlignTop); // the row stays on top while the view is hidden
+    auto* top = new QVBoxLayout;
+    top->addLayout(row);
+    top->addWidget(status_);
+    layout->addLayout(top);
+    layout->setAlignment(top, Qt::AlignTop); // it stays on top while the view is hidden
     view_ = new PdfLinkView(this);
     document_ = new QPdfDocument(this);
     view_->setDocument(document_);
@@ -106,12 +109,12 @@ QString BookPreview::report() const {
 bool BookPreview::build() {
     if (process_ || id_.isEmpty() || text_.empty())
         return false;
-    std::optional<BuildInput> input = BuildInput{text_, {}};
+    std::optional<BuildInput> input = BuildInput{text_, {}, {}};
     if (composer_)
         input = composer_(text_);
     if (!input)
         return false;
-    const auto command = exporter_->prepareRepoBuild(file_, input->text, input->songs);
+    const auto command = exporter_->prepareRepoBuild(file_, input->text, input->songs, input->scores);
     if (!command)
         return false;
     buildingId_ = id_;
@@ -243,5 +246,6 @@ void BookPreview::updateView() {
     else
         status = it->second.report;
     status_->setText(status);
+    status_->setVisible(!status.isEmpty());
     status_->setToolTip(status);
 }

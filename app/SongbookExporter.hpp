@@ -35,10 +35,12 @@ public:
     // unknown), then the work dir CacheLocation/songbooks/repo-<hash>/ with the text as book.tex.
     // `songs`: copies of songs of the book (input name -> text) for this build only, checked
     // instead of the files and written to the work dir's override/ (ahead of the songs on
-    // TEXINPUTS). nullopt (after a message) when it is not to be built.
+    // TEXINPUTS). `scores`: copies of scores ("Artist/X.ly" -> text) those songs print, written
+    // there too (checked themselves and as the files they are made from). nullopt (after a message) when it is not to be built.
     std::optional<zub::songbook::BuildCommand>
     prepareRepoBuild(const std::filesystem::path& bookFile, const std::string& text,
-                     const std::map<std::string, std::string>& songs = {});
+                     const std::map<std::string, std::string>& songs = {},
+                     const std::map<std::string, std::string>& scores = {});
     // A process for `command` (environment, working dir, its own process group, stopped when the
     // app quits); startBuild runs it, stopBuild stops it and what it started.
     static QProcess* createBuildProcess(const zub::songbook::BuildCommand& command,

@@ -143,7 +143,8 @@ bool SongbookExporter::confirmSafety(const zub::songbook::Resolution& resolution
 
 std::optional<zub::songbook::BuildCommand>
 SongbookExporter::prepareRepoBuild(const std::filesystem::path& bookFile, const std::string& text,
-                                   const std::map<std::string, std::string>& songs) {
+                                   const std::map<std::string, std::string>& songs,
+                                   const std::map<std::string, std::string>& scores) {
     if (package_.empty()) {
         QMessageBox::warning(window_, tr("Export PDF"), noPackageText());
         return std::nullopt;
@@ -233,6 +234,18 @@ SongbookExporter::prepareRepoBuild(const std::filesystem::path& bookFile, const 
                                      .arg(toQString(name)));
             return std::nullopt;
         }
+    for (const auto& [name, scoreText] : scores) {
+        if (!name.ends_with(".ly") || zub::invalidInputName(name.substr(0, name.size() - 3))) {
+            QMessageBox::warning(window_, tr("Export PDF"),
+                                 tr("%1: not a name of a score").arg(toQString(name)));
+            return std::nullopt;
+        }
+        QStringList risks;
+        for (const std::string& risk : zub::safety::lilypondRisks(scoreText))
+            risks << toQString(risk);
+        if (!risks.isEmpty())
+            bookRisks << toQString(name) + QStringLiteral(": ") + risks.join(QStringLiteral(", "));
+    }
     const auto resolution = zub::songbook::resolveSongs(all, root_);
     if (!confirmSafety(resolution, bookDir, bookRisks, songs))
         return std::nullopt;
@@ -258,8 +271,8 @@ SongbookExporter::prepareRepoBuild(const std::filesystem::path& bookFile, const 
     // The song copies of the last build go (files one by one, then the folders left empty).
     const QString overrideDir = workDir + QStringLiteral("/override");
     {
-        QDirIterator files(overrideDir, {QStringLiteral("*.tex")}, QDir::Files,
-                           QDirIterator::Subdirectories);
+        QDirIterator files(overrideDir, {QStringLiteral("*.tex"), QStringLiteral("*.ly")},
+                           QDir::Files, QDirIterator::Subdirectories);
         while (files.hasNext())
             QFile::remove(files.next());
         QDirIterator dirs(overrideDir, QDir::Dirs | QDir::NoDotAndDotDot);
@@ -271,10 +284,12 @@ SongbookExporter::prepareRepoBuild(const std::filesystem::path& bookFile, const 
         QMessageBox::warning(window_, tr("Build"), error);
         return std::nullopt;
     }
-    for (const auto& [name, songText] : songs) {
-        const QString path = overrideDir + QLatin1Char('/') + toQString(name) +
-                             QStringLiteral(".tex");
-        if (!QDir().mkpath(QFileInfo(path).path()) || !writeFile(path, songText, &error)) {
+    std::map<std::string, std::string> copies = scores; // by file name
+    for (const auto& [name, songText] : songs)
+        copies[name + ".tex"] = songText;
+    for (const auto& [name, copy] : copies) {
+        const QString path = overrideDir + QLatin1Char('/') + toQString(name);
+        if (!QDir().mkpath(QFileInfo(path).path()) || !writeFile(path, copy, &error)) {
             QMessageBox::warning(window_, tr("Build"),
                                  error.isEmpty() ? tr("Cannot create %1").arg(path) : error);
             return std::nullopt;
@@ -282,7 +297,7 @@ SongbookExporter::prepareRepoBuild(const std::filesystem::path& bookFile, const 
     }
     auto command = zub::bookfile::buildCommand(root_, package_, toPath(workDir), bookDir, "book",
                                                zub::bookfile::indexFiles(*parsed),
-                                               songs.empty() ? std::filesystem::path()
+                                               copies.empty() ? std::filesystem::path()
                                                              : toPath(overrideDir));
     command.program = toStdString(bash);
     return command;

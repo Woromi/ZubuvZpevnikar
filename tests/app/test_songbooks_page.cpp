@@ -24,14 +24,17 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QTableView>
 #include <QToolButton>
+#include <QTest>
 #include <QTreeWidget>
 #include <catch2/catch_test_macros.hpp>
 #include <map>
 #include <ranges>
 #include <zub/core/preview.hpp>
+#include <zub/core/scorestaff.hpp>
 
 using apptest::has;
 using apptest::slurp;
@@ -299,6 +302,23 @@ TEST_CASE("Songbooks page: New Songbook writes the book, build.sh and a camp's a
     CHECK(slurp(fixture / "songbooks/tabory/2027/akordy.tex") ==
           slurp(fixture / "songbooks/camps/2025/akordy.tex"));
     CHECK(A::id(*w.page) == "songbooks/tabory/2027/2027.tex");
+}
+
+TEST_CASE("Songbooks page: a new book without a folder gets its own", "[app][songbooks]") {
+    apptest::Fixture fixture;
+    BooksWindow w(fixture);
+    auto answer = apptest::answerTitledDialog("New Songbook", [](QDialog* d) {
+        const auto edits = d->findChildren<QLineEdit*>(); // folder, file name, title, author
+        edits[1]->setText("Kapela");
+        edits[2]->setText("Zpěvník Kapely");
+        edits[3]->setText("Kapela");
+        d->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+    });
+    A::newSongbook(*w.page);
+    REQUIRE(answer.fired());
+    CHECK(A::id(*w.page) == "songbooks/Kapela/Kapela.tex");
+    CHECK(has(slurp(fixture / "songbooks/Kapela/Kapela.tex"), "\\title{Zpěvník Kapely}"));
+    CHECK(std::filesystem::exists(fixture / "songbooks/Kapela/build.sh"));
 }
 
 TEST_CASE("Songbooks page: Duplicate copies the book into a new folder", "[app][songbooks]") {
@@ -1069,4 +1089,136 @@ TEST_CASE("Songbooks page: the Preview's Build button is in the top row",
   CHECK(std::abs(at(build).y() - at(key).y()) < 10);
   CHECK(at(build).x() > at(mode).x() + mode->width());
   CHECK(build->mapTo(preview, QPoint(0, 0)).y() < 40);
+}
+
+namespace {
+
+// A band's book: two songs with a full score (one of them without a bass yet), one without.
+struct BandBook {
+    BandBook() {
+        const auto song = [&](const std::string& name, const std::string& options) {
+            apptest::writeFile(fixture / ("songs/chords/Test/" + name + ".tex"),
+                               "\\beginsong{" + name + "}[by={Test}, key={Am}" + options +
+                                   "]\n\\beginverse\n\\[Am]La la\n\\endverse\n\\endsong\n");
+        };
+        const auto score = [&](const std::string& name, const std::string& bass) {
+            apptest::writeFile(
+                fixture / ("songs/chords/Test/" + name + "FullScore.ly"),
+                "\\include \"zubuvzpevnik.ily\"\n\nchordsVerseOne = \\chordmode { a1:m | g | }\n\n"
+                "drumsVerseOne = \\drummode { bd4 sn bd sn | bd sn bd sn | }\n\nbassVerseOne = { " +
+                    bass +
+                    " }\n\nwordsVerseOne = \\lyricmode { \\set stanza = \"1.\" \"La la...\"1*2 }\n\n"
+                    "\\score {\n  <<\n  \\new ChordNames { \\chordsVerseOne }\n  \\new DrumStaff { "
+                    "\\drumsVerseOne }\n  \\new TabStaff \\with { stringTunings = #bass-tuning } { "
+                    "\\bassVerseOne }\n  \\new Lyrics { \\wordsVerseOne }\n  >>\n}\n");
+        };
+        song("Capo", ", cap={2}");
+        score("Capo", "a,,1\\3 | g,,\\4 |");
+        song("Drummy", "");
+        score("Drummy", "R1*2 |");
+        song("Plain", "");
+        apptest::writeFile(book(), "\\documentclass[chorded, twosongcolumns]{malyzpevnik}\n"
+                                   "\\title{Band}\n\\author{Us}\n\\begin{document}\n"
+                                   "\\begin{songs}{obsah}\n    \\input{Test/Capo}\n"
+                                   "    \\input{Test/Plain}\n\\end{songs}\n\\songsection{Slow}\n"
+                                   "\\begin{songs}{obsah}\n    \\input{Test/Drummy}\n\\end{songs}\n"
+                                   "\\end{document}\n");
+    }
+    apptest::Fixture fixture;
+    std::filesystem::path book() const { return fixture / "songbooks/band/band.tex"; }
+};
+
+using zub::score::StaffKind;
+
+QComboBox* instruments(BooksWindow& w) {
+    return w.page->findChild<QComboBox*>("bookInstrument");
+}
+void chooseInstrument(BooksWindow& w, StaffKind kind) {
+    const int index = instruments(w)->findData(int(kind));
+    REQUIRE(index > 0);
+    instruments(w)->setCurrentIndex(index);
+}
+
+} // namespace
+
+TEST_CASE("Songbooks page: a book for one instrument", "[app][songbooks]") {
+    BandBook f;
+    BooksWindow w(f.fixture, "songbooks/band/band.tex");
+    const std::string before = slurp(f.book());
+    CHECK(compose(w).text == before); // chord sheets: the book as it is
+
+    chooseInstrument(w, StaffKind::Drums);
+    auto input = compose(w);
+    INFO(input.text);
+    CHECK(has(input.text, "{velkyzpevnik}"));
+    CHECK(has(input.text, "\\title{Band – drums}"));
+    CHECK(has(input.text, "\\songsection{Slow}\n\\begin{songs}{obsah,obsahAutor}\n"
+                          "    \\input{Test/Drummy}\n"));
+    CHECK(!has(input.text, "Test/Plain")); // no full score
+    CHECK(songItem(w, "Test/Plain")->text(0).endsWith("(no drums)"));
+    CHECK(!songItem(w, "Test/Capo")->text(0).contains("no drums"));
+    REQUIRE(input.scores.size() == 2);
+    const std::string drums = input.scores.at("Test/CapoFullScore.ly");
+    CHECK(has(drums, "\\new DrumStaff"));
+    CHECK(!has(drums, "\\new TabStaff"));
+    CHECK(has(input.songs.at("Test/Capo"), "\\lilypondfile{Test/CapoFullScore.ly}"));
+    CHECK(!has(input.songs.at("Test/Capo"), "cap="));
+
+    // The bass: only where it plays, the chords as they sound (capo 2).
+    chooseInstrument(w, StaffKind::Bass);
+    input = compose(w);
+    REQUIRE(input.songs.size() == 1);
+    CHECK(has(input.scores.at("Test/CapoFullScore.ly"), "\\new ChordNames \\transpose c' d' {"));
+    // Transposed too: only the songs in it, never by a capo.
+    setKey(w, "G");
+    setMode(w, 1);
+    input = compose(w);
+    CHECK(has(input.text, "\\transposesong[key=Em]{"));
+    CHECK(!has(input.songs.at("Test/Capo"), "cap="));
+    setKey(w, "");
+
+    // Only the instruments that play are offered: nobody has a banjo, or a guitar.
+    CHECK(instruments(w)->count() == 3);
+    CHECK(instruments(w)->findData(int(StaffKind::Banjo)) < 0);
+
+    // For this session and this book only; nothing was written.
+    w.select("songbooks/big/big.tex");
+    CHECK(instruments(w)->count() == 1);
+    CHECK(!instruments(w)->isEnabled());
+    CHECK(instruments(w)->toolTip().contains("New Score"));
+    w.select("songbooks/band/band.tex");
+    CHECK(instruments(w)->currentData().toInt() == int(StaffKind::Bass));
+    CHECK(slurp(f.book()) == before);
+
+    // The bass goes from the score: seen when the page is shown again, back to the chord sheets.
+    const auto file = f.fixture / "songs/chords/Test/CapoFullScore.ly";
+    apptest::writeFile(file, replaced(slurp(file), "a,,1\\3 | g,,\\4 |", "R1*2 |"));
+    A::showView(w.window, ActivityBar::View::Songs);
+    A::showView(w.window, ActivityBar::View::Songbooks);
+    CHECK(instruments(w)->count() == 2);
+    CHECK(instruments(w)->currentIndex() == 0);
+    CHECK(compose(w).text == before);
+}
+
+// Hidden: needs lualatex, lilypond and texlua.
+TEST_CASE("Songbooks page: a book for one instrument is built", "[.tools][app][songbooks]") {
+    for (const char* tool : {"lualatex", "lilypond", "texlua"})
+        if (QStandardPaths::findExecutable(tool).isEmpty())
+            SKIP(tool << " not found");
+    BandBook f;
+    BooksWindow w(f.fixture, "songbooks/band/band.tex");
+    chooseInstrument(w, StaffKind::Drums);
+    A::rightTabs(*w.page)->setCurrentIndex(1);
+    auto* preview = A::bookPreview(*w.page);
+    REQUIRE(preview->build()); // without a question: nothing unknown in the copies
+    REQUIRE(apptest::waitUntil([&] { return !preview->building(); }, 120000));
+    INFO(A::bookPreviewStatus(*preview)->text().toStdString());
+    CHECK(preview->upToDate());
+    CHECK(!preview->pdf().isEmpty());
+    if (const QString dir = qEnvironmentVariable("ZUB_SCREENSHOT_DIR"); !dir.isEmpty()) {
+        QTest::qWait(1500);
+        w.window.grab().save(dir + "/instrument-book.png");
+    }
+    instruments(w)->setCurrentIndex(0);
+    CHECK(!preview->upToDate());
 }
