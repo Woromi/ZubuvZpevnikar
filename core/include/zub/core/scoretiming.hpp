@@ -21,7 +21,7 @@ namespace zub::scoretiming {
 // What a line of the list was logged in: a staff's voice (`n`: Voice, TabVoice), the chord names
 // (`c`), a melody that makes no sound (`m`: Devnull, which times the lyrics) or a lyric (`l`).
 // The first lists (before the sounding highlight) had no kind and no length: notes of length 0.
-// Rests (`r`) are only listed for partMismatch.
+// Rests (`r`) are only listed for partMismatch and Timeline::rests.
 enum class Kind { Note, ChordName, Melody, Lyric, Rest };
 
 // One line of the note list.
@@ -77,9 +77,10 @@ struct Copies {
 
 struct Timeline {
     std::vector<Cue> cues;      // by time, then by position; one per event and pass
+    std::vector<Sound> rests;   // the rests and skips of the staves (Kind::Rest), by start: their
+                                // silence is played, so playback starts at them like at a note
     std::vector<double> bars;   // the seconds each bar of the played (unfolded) music begins,
-                                // from 0; empty for a list without bars (bars of rests only and
-                                // nothing else are missing)
+                                // from 0; empty for a list without bars
     std::vector<Sound> sounds;  // by start, then by position; every part, one per item and pass
     std::vector<Copies> copies; // by position; empty for a list without printed notes and for a
                                 // text with several \score blocks (only the first one is listed)
@@ -131,11 +132,11 @@ struct PartMismatch {
 std::optional<PartMismatch> partMismatch(const Source& source);
 
 // Where playback starts for a caret (or the start of a selection) at byte offset `caret` of the
-// text: the first pass of the first event that has a cue and ends at or after it (so a caret right
-// behind a note, where the playback leaves it, starts at that note; a caret in the gap before a
-// note, at that note); 0 when the caret is
-// before the music of the first \score (`firstBegin`), nothing when no event at or after it sounds.
-// `copy`: the printed copy of the event the caret stands at.
+// text: the first pass of the first note or rest (its silence is played) that ends at or after it
+// (so a caret right behind a note, where the playback leaves it, starts at that note; a caret in
+// the gap before a note, at that note); 0 when the caret is before the music of the first \score
+// (`firstBegin`), nothing when no event at or after it sounds. `copy`: the printed copy of the
+// event the caret stands at.
 std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret, int copy = 0);
 
 // Everything that sounds at `seconds`, in all parts: the items with start <= seconds < end (every

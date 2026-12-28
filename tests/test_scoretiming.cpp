@@ -260,8 +260,8 @@ TEST_CASE("Timeline: where playback starts for a caret", "[scoretiming]") {
     CHECK(timing::startSeconds(t, chord + 8) == Approx(1.5));
     // In the second ending only.
     CHECK(timing::startSeconds(t, f.at("b'8 \\tempo")) == Approx(3.5));
-    // A rest does not sound: the next event that does (here the tab staff's, which is next in the
-    // text).
+    // This list has no rests: the next event that sounds (here the tab staff's, which is next in
+    // the text).
     CHECK(timing::startSeconds(t, f.at("r4")) == Approx(0.0));
     CHECK(!timing::startSeconds(t, f.original.size()));
     CHECK(!timing::startSeconds(timing::Timeline{}, 5));

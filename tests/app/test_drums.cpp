@@ -741,3 +741,34 @@ TEST_CASE("The fretboard is a bass's in a bass staff", "[app][score][bass]") {
     tab.editor->textEdit()->document()->setModified(false);
     A::editor(w)->textEdit()->document()->setModified(false);
 }
+
+// Hidden: needs lilypond. Play from a rest used to jump ahead to the staff's next note.
+TEST_CASE("Playback starts at a rest, its silence is played", "[.tools][app][score][playback]") {
+    if (QStandardPaths::findExecutable("lilypond").isEmpty())
+        SKIP("lilypond not found");
+    BandWindow s;
+    s.edit()->setPlainText("\\include \"zubuvzpevnik.ily\"\n"
+                           "intro = \\drummode { r1 | r | bd1 | }\n"
+                           "\\score { <<\n"
+                           "  \\new ChordNames { \\chordmode { e1:m | a:m | c | g | d | } }\n"
+                           "  \\new DrumStaff { \\intro \\drummode { sn1 | R1 | } }\n"
+                           "  \\new TabStaff { e4\\4 e\\4 e\\4 e\\4 | e1\\4 | e | e | e | }\n"
+                           ">> }\n");
+    QTest::qWait(1000);
+    REQUIRE(apptest::waitUntil(
+        [&] {
+            return A::scoreLinksFresh(s.window) &&
+                   !A::scorePreview(s.window)->notePositions().isEmpty();
+        },
+        40000));
+    REQUIRE(A::timeline(s.window).bars.size() == 5);
+    const double bar = A::timeline(s.window).bars.at(1);
+    const auto from = [&](const QString& text) {
+        s.select(text);
+        return std::lround(A::startSeconds(s.window).value_or(-1) / bar);
+    };
+    CHECK(from("r1 | r | bd1") == 0); // the whole staff's music, from its silence on
+    CHECK(from("r | bd1") == 1);
+    CHECK(from("bd1") == 2);
+    CHECK(from("R1") == 4);
+}

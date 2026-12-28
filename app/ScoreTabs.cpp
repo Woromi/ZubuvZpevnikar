@@ -45,6 +45,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <zub/core/drums.hpp>
 #include <zub/core/drumvoices.hpp>
 #include <zub/core/fretboard.hpp>
@@ -1540,9 +1541,15 @@ void ScoreTabs::rememberPlayStart() {
         return;
     bool any = false;
     double end = *playFrom_;
-    for (const auto& sound : timeline_.sounds) {
-        if (sound.kind != zub::scoretiming::Kind::Note || sound.range.begin < selection->first ||
-            sound.range.end > selection->second || sound.start < *playFrom_ - 1e-6)
+    // Rests are part of it: their silence is played.
+    std::vector<zub::scoretiming::Sound> music = timeline_.rests;
+    std::ranges::copy_if(timeline_.sounds, std::back_inserter(music), [](const auto& sound) {
+        return sound.kind == zub::scoretiming::Kind::Note;
+    });
+    std::ranges::stable_sort(music, {}, &zub::scoretiming::Sound::start);
+    for (const auto& sound : music) {
+        if (sound.range.begin < selection->first || sound.range.end > selection->second ||
+            sound.start < *playFrom_ - 1e-6)
             continue;
         if (any && sound.start > end + 1e-6)
             break; // a later pass of the same notes

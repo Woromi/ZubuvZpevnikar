@@ -336,7 +336,7 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
         scoreregion::Range range;
         int copy;
     };
-    const auto listed = parseNotes(source.notes);
+    const auto listed = parseNotes(source.notes, true);
     // The moments each text of the copy is printed at, in reading order: more than one, and a
     // played note says by its number which one it is.
     std::map<int, double> printedAt;
@@ -371,7 +371,7 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
                                          all.begin());
         }
         std::optional<scoreregion::Range> event;
-        if (note.kind == Kind::Note || note.kind == Kind::Melody) {
+        if (note.kind == Kind::Note || note.kind == Kind::Melody || note.kind == Kind::Rest) {
             if (at && *at >= originalEnd) {
                 if (const auto g = scoreregion::eventAt(generated, *at))
                     event = blockEvents[*g];
@@ -386,6 +386,13 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
                     timeline.cues.push_back({tempo->seconds(note.whole), *event, copyIndex});
                 else
                     ++timeline.unmapped;
+            }
+            if (note.kind == Kind::Rest) { // nothing sounds, nothing follows it
+                if (event)
+                    timeline.rests.push_back({tempo->seconds(note.whole),
+                                              tempo->seconds(note.whole + note.length), Kind::Rest,
+                                              *event, copyIndex});
+                event.reset();
             }
         } else if (at) {
             std::optional<std::size_t> begin;
@@ -449,6 +456,7 @@ std::expected<Timeline, std::string> buildTimeline(const Source& source) {
     std::ranges::sort(timeline.sounds, [](const Sound& a, const Sound& b) {
         return a.start != b.start ? a.start < b.start : a.range.begin < b.range.begin;
     });
+    std::ranges::stable_sort(timeline.rests, {}, &Sound::start);
     // A chord, or the same music on two staves, lists one event several times.
     timeline.cues.erase(std::ranges::unique(timeline.cues,
                                             [](const Cue& a, const Cue& b) {
@@ -729,28 +737,31 @@ std::optional<double> startSeconds(const Timeline& timeline, std::size_t caret, 
     if (timeline.cues.empty())
         return std::nullopt;
     // The event the caret is in, right behind (the follow's caret: the note that just sounded) or
-    // before, else the next one that sounds; then its first pass.
-    const Cue* first = nullptr;
-    for (const Cue& cue : timeline.cues) {
-        if (cue.event.end < caret)
-            continue;
-        if (!first || cue.event.begin < first->event.begin ||
-            (cue.event.begin == first->event.begin && cue.seconds < first->seconds))
-            first = &cue;
-    }
-    if (!first)
+    // before, else the next one; then its first pass. A rest counts: its silence is played.
+    struct Place {
+        double seconds;
+        scoreregion::Range event;
+        int copy;
+    };
+    std::vector<Place> places;
+    for (const Cue& cue : timeline.cues)
+        places.push_back({cue.seconds, cue.event, cue.copy});
+    for (const Sound& rest : timeline.rests)
+        places.push_back({rest.start, rest.range, rest.copy});
+    const auto order = [](const Place& p) { return std::pair(p.event.begin, p.seconds); };
+    std::erase_if(places, [caret](const Place& p) { return p.event.end < caret; });
+    if (places.empty())
         return std::nullopt;
+    std::ranges::sort(places, {}, order);
+    const Place first = places.front();
     // Before the music of the first \score (a variable's definition aside): from the start, not
     // from its first note (which may follow rests).
-    if (copy == 0 && caret <= timeline.firstBegin && first->event.begin >= timeline.firstBegin)
+    if (copy == 0 && caret <= timeline.firstBegin && first.event.begin >= timeline.firstBegin)
         return 0.0;
-    // The first pass of that copy (cues are by time); the event may have fewer copies.
-    const auto chosen = std::ranges::find_if(timeline.cues, [&](const Cue& cue) {
-        return cue.event == first->event && cue.copy == copy;
-    });
-    if (chosen != timeline.cues.end())
-        return chosen->seconds;
-    return first->seconds;
+    // The first pass of that copy; the event may have fewer copies.
+    const auto chosen = std::ranges::find_if(
+        places, [&](const Place& p) { return p.event == first.event && p.copy == copy; });
+    return chosen != places.end() ? chosen->seconds : first.seconds;
 }
 
 std::vector<Sound> soundingAt(const Timeline& timeline, double seconds) {
