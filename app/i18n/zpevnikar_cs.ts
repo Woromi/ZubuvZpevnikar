@@ -2344,8 +2344,16 @@ Balíček zpěvníku: %3</translation>
         <translation>Nástroj:</translation>
     </message>
     <message>
+        <source>Bass</source>
+        <translation>Baskytara</translation>
+    </message>
+    <message>
         <source>Drums</source>
         <translation>Bicí</translation>
+    </message>
+    <message>
+        <source>Automatic follows the staff at the cursor: the drum kit in a drum staff, else the fretboard in the staff&apos;s tuning. Choosing drums or a bass for a staff of something else, or the other way round, changes the staff; Guitar and Banjo only force the fretboard&apos;s tuning.</source>
+        <translation>Automaticky se řídí osnovou u kurzoru: v osnově bicích bicí souprava, jinak hmatník v jejím ladění. Volba bicích nebo baskytary pro osnovu jiného nástroje (i naopak) osnovu změní; Kytara a Banjo jen vynutí ladění hmatníku.</translation>
     </message>
     <message>
         <source>Replace the selected note or chord by the staged notes; its length and articulations stay%1. Double-clicking a fret or a drum stages it and replaces at once.</source>
@@ -2382,10 +2390,6 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Banjo (open G)</source>
         <translation>Banjo (open G)</translation>
-    </message>
-    <message>
-        <source>Automatic follows the staff at the cursor: the drum kit in a drum staff, else the fretboard in the staff&apos;s tuning. Drums on another staff (or Guitar, Banjo on a drum staff) changes the staff; Guitar and Banjo force the fretboard&apos;s tuning for this score.</source>
-        <translation>Automaticky se řídí osnovou u kurzoru: v osnově bicích bicí souprava, jinak hmatník v jejím ladění. Bicí na jiné osnově (nebo Kytara či Banjo na osnově bicích) osnovu změní; Kytara a Banjo vynutí ladění hmatníku pro tuto notovou ukázku.</translation>
     </message>
     <message>
         <source>Replace</source>
@@ -2830,6 +2834,10 @@ Balíček zpěvníku: %3</translation>
         <translation>V této osnově jsou bicí a ty se na noty převést nedají.</translation>
     </message>
     <message>
+        <source>The notes of this staff are for the strings of another instrument.</source>
+        <translation>Noty v této osnově jsou pro struny jiného nástroje.</translation>
+    </message>
+    <message>
         <source>Add a Staff Below</source>
         <translation>Přidat osnovu pod ni</translation>
     </message>
@@ -2848,6 +2856,10 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Staff %1 (banjo tab)</source>
         <translation>Osnova %1 (banjová tabulatura)</translation>
+    </message>
+    <message>
+        <source>Staff %1 (bass tab)</source>
+        <translation>Osnova %1 (basová tabulatura)</translation>
     </message>
     <message>
         <source>Staff %1 (drums)</source>
@@ -2968,6 +2980,10 @@ Balíček zpěvníku: %3</translation>
     <message>
         <source>Guitar (tablature)</source>
         <translation>Kytara (tabulatura)</translation>
+    </message>
+    <message>
+        <source>Bass (tablature)</source>
+        <translation>Baskytara (tabulatura)</translation>
     </message>
     <message>
         <source>Drums</source>
@@ -5226,8 +5242,8 @@ Změní se jen tento náhled a export; zpěvník i písně zůstávají, jak jso
         <translation>Ze souboru: %1</translation>
     </message>
     <message>
-        <source>The guitar for tablature, the banjo for banjo tuning, the whistle for tin whistle scores</source>
-        <translation>Kytara pro tabulatury, banjo pro ladění banja, píšťalka pro skladby pro píšťalku</translation>
+        <source>The guitar for tablature, the banjo and the bass for their tunings, the whistle for tin whistle scores</source>
+        <translation>Kytara pro tabulatury, banjo a baskytara podle jejich ladění, píšťalka pro skladby pro píšťalku</translation>
     </message>
     <message>
         <source>The instrument the score file sets for this staff</source>

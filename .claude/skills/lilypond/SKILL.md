@@ -44,6 +44,7 @@ The app's New Score template for guitar (`zub::score::newScore`; for drums see "
 - Open strings, 6 to 1: `e, a, d g b e'` (English names).
 - Tabs are written in the capo's fret shapes, not at sounding pitch; playback adds the song's `cap`.
 - Banjo: `\new TabStaff \with { stringTunings = #banjo-open-g-tuning }`.
+- Bass: `\new TabStaff \with { stringTunings = #bass-tuning }`; open strings, 4 to 1: `e,, a,, d, g,`. It has no capo: written (and played) at its real pitch, also in a song with `cap`.
 - Playback instrument of a staff: `\set Staff.midiInstrument = "harmonica"` as the first thing in its music (General MIDI names).
 
 ### Note names follow the song's language

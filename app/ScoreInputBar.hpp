@@ -39,7 +39,7 @@ public:
     // The keys named in the Insert and Clear tooltips (as shown to the user, from the actions).
     void setKeyHints(const QString& insertKey, const QString& clearKey);
 
-    enum class TuningChoice { Automatic, Guitar, Banjo, Drums };
+    enum class TuningChoice { Automatic, Guitar, Bass, Banjo, Drums };
     // The fretboard's tuning as the combo has it (per score tab, session only). Automatic follows
     // the staff at the cursor.
     TuningChoice tuningChoice() const;

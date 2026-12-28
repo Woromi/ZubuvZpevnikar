@@ -21,13 +21,15 @@ struct MidiOptions {
     double factor = 1.0;    // playback speed: the tempo is tempo * factor
     std::string instrument; // General MIDI name for Staff and TabStaff, see midiInstrument
     // Semitones the music sounds higher than written: the song's capo (songCapo), since the
-    // songbook's tablature is written in the capo's fret shapes.
+    // songbook's tablature is written in the capo's fret shapes. Not a staff whose own tuning is a
+    // bass's: a bass has no capo and is written as it sounds.
     int transpose = 0;
     bool germanNames = false; // set by prepare from Request::germanNames (the \transpose names)
     // The instrument of each staff of the score (see staves(), by index) as a zub::midi::Instrument
     // id; "", "auto" and unknown ids leave the staff as the file has it, else `instrument`; in a
     // score with several staves a tab staff that sets nothing plays the banjo if its own
-    // `stringTunings` is a banjo tuning, else the steel guitar. The
+    // `stringTunings` is a banjo tuning, the electric bass if it is a bass's, else the steel
+    // guitar. The
     // "amp" id is the clean electric guitar here: prepare plays the amp staves in a score of their
     // own (Command::ampMidi) so the app can run that one through the amp effect.
     std::vector<std::string> staffInstruments;
@@ -135,7 +137,8 @@ int songTempo(std::string_view tem);
 int songCapo(std::string_view cap);
 
 // The General MIDI instrument name to play the score with: "whistle" for a score that includes
-// tinwhistle.ily, "banjo" for one with the banjo tuning (zub::fretboard::tuningOf), else
+// tinwhistle.ily, "banjo" or "electric bass (finger)" for their tuning
+// (zub::fretboard::tuningOf), else
 // "acoustic guitar (steel)".
 std::string midiInstrument(std::string_view scoreText);
 
@@ -236,9 +239,9 @@ struct NewScore {
     std::size_t cursor; // byte offset inside the staff's braces, where the notes go
 };
 
-enum class NewScoreKind { Guitar, Drums };
+enum class NewScoreKind { Guitar, Bass, Drums };
 
-// A skeleton like the songbook's guitar tablature files, or the same with a drum staff.
+// A skeleton like the songbook's guitar tablature files, or the same for a bass or the drums.
 NewScore newScore(NewScoreKind kind = NewScoreKind::Guitar);
 
 // The songbook's naming of scores: <SongFileName><PartName>.ly next to the song, e.g.

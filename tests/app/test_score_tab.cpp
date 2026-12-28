@@ -112,22 +112,23 @@ TEST_CASE("Fretboard: the tuning follows the staff at the cursor, the combo forc
     CHECK(fb->tuning().open.size() == 6);
 
     // Forced Guitar in the banjo staff, forced Banjo in the guitar staff.
+    using Choice = ScoreInputBar::TuningChoice;
     auto* combo = s.tab().inputBar->findChild<QComboBox*>("scoreTuning");
     REQUIRE(combo != nullptr);
     s.go("g'\\5");
-    combo->setCurrentIndex(1);
+    combo->setCurrentIndex(static_cast<int>(Choice::Guitar));
     CHECK(fb->tuning().open.size() == 6);
     // Staged notes are cleared when the tuning changes.
     QTest::mouseClick(fb, Qt::LeftButton, Qt::NoModifier, fb->cellCenter(1, 2));
     CHECK(fb->staged().size() == 1);
-    combo->setCurrentIndex(2);
+    combo->setCurrentIndex(static_cast<int>(Choice::Banjo));
     CHECK(fb->tuning().open.size() == 5);
     CHECK(fb->staged().empty());
-    combo->setCurrentIndex(0); // from the score again
+    combo->setCurrentIndex(static_cast<int>(Choice::Automatic)); // from the score again
     CHECK(fb->tuning().open.size() == 5);
     s.go("e'\\1");
     CHECK(fb->tuning().open.size() == 6);
-    combo->setCurrentIndex(2);
+    combo->setCurrentIndex(static_cast<int>(Choice::Banjo));
     CHECK(fb->tuning().open.size() == 5);
     s.editor()->textEdit()->document()->setModified(false);
 }

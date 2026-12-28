@@ -6,11 +6,12 @@
 #include <string_view>
 
 // Changing what a staff of a score is for: notes on strings cannot become drums or the other way
-// round, so a staff with notes either loses them or gets a new staff beside it. Positions are
-// UTF-8 byte offsets, the text is the whole score, `staff` an index into zub::score::staves.
+// round, nor a guitar's a bass's, so a staff with notes either loses them or gets a new staff
+// beside it. Positions are UTF-8 byte offsets, the text is the whole score, `staff` an index into
+// zub::score::staves.
 namespace zub::score {
 
-enum class StaffKind { Guitar, Banjo, Drums };
+enum class StaffKind { Guitar, Bass, Banjo, Drums };
 
 // The staff whose text (`\new TabStaff { ... }`) the cursor is in or at the edge of, else the
 // score's only one.

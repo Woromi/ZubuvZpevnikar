@@ -654,11 +654,41 @@ guitarPart = {
 
     // Unknown named tuning: guitar, reported.
     const std::string odd =
-        R"(\score { \new TabStaff \with { stringTunings = #bass-tuning } { e,\4 } })";
+        R"(\score { \new TabStaff \with { stringTunings = #mandolin-tuning } { e,\4 } })";
     const auto u = fb::tuningAt(odd, odd.find("e,"));
     CHECK(u.tuning.open == fb::guitar().open);
-    CHECK(u.unknownName == "bass-tuning");
+    CHECK(u.unknownName == "mandolin-tuning");
 
     // No staff at all.
     CHECK(fb::tuningAt("{ c'4 }", 2).staff == zub::score::noPosition);
+}
+
+TEST_CASE("the bass's tuning", "[fretboard][bass]") {
+    CHECK(fb::bass().isBass());
+    CHECK_FALSE(fb::guitar().isBass());
+    CHECK_FALSE(fb::banjoOpenG().isBass());
+    CHECK(fb::namedTuning("bass-tuning") == fb::bass());
+    CHECK(fb::namedTuning("double-bass-tuning") == fb::bass());
+    CHECK(fb::namedTuning("guitar-tuning") == fb::guitar());
+    REQUIRE(fb::namedTuning("bass-five-string-tuning"));
+    CHECK(fb::namedTuning("bass-five-string-tuning")->open.back() == 23);
+    CHECK_FALSE(fb::namedTuning("mandolin-tuning"));
+    // Its open strings as they are written, and read back.
+    CHECK(fb::noteToken(28, 4, false, false) == "e,,\\4");
+    CHECK(fb::noteToken(43, 1, true, false) == "g,\\1");
+    CHECK(fb::positionsAt("g,,8\\4", 6, fb::bass(), false) == std::vector<fb::Position>{{4, 3}});
+
+    const std::string with = "\\with { stringTunings = #bass-tuning }";
+    const std::string both = "riff = { e,,4\\4 }\n\\score { << \\new TabStaff { d4\\4 } "
+                             "\\new TabStaff " +
+                             with + " \\riff >> }";
+    CHECK(fb::tuningAt(both, both.find("d4")).tuning == fb::guitar());
+    CHECK(fb::tuningAt(both, both.find("e,,")).tuning == fb::bass());
+    CHECK(fb::tuningOf(both) == fb::guitar()); // the bass says nothing about the guitar
+    const std::string band =
+        "\\score { << \\new TabStaff " + with + " { e,,4\\4 } \\new DrumStaff { } >> }";
+    CHECK(fb::tuningOf(band) == fb::bass());
+    const std::string set = "\\score { \\new TabStaff { \\set TabStaff.stringTunings = "
+                            "#bass-five-string-tuning b,,,4\\5 } }";
+    CHECK(fb::tuningAt(set, set.find("b,,,")).tuning.open.size() == 5);
 }

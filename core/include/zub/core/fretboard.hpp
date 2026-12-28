@@ -21,27 +21,37 @@ struct Tuning {
     // A short string (the banjo's 5th) that only exists from fret shortStringStartFret on, 1-based;
     // 0 for none. Frets stay relative to its own nut: `g'\5` is fret 0, drawn at fret 5.
     int shortString = 0;
+
+    // A bass: its highest string is below the guitar's `d`. It has no capo, and tabs of it are
+    // written at its real pitch.
+    bool isBass() const { return !open.empty() && open.front() < 50; }
+    bool operator==(const Tuning&) const = default;
 };
 
 inline constexpr int shortStringStartFret = 5;
 
 Tuning guitar();     // 64 59 55 50 45 40
 Tuning banjoOpenG(); // 62 59 55 50 67, shortString 5
+Tuning bass();       // 43 38 33 28
+
+// A tuning by LilyPond's name for it ("banjo-open-g-tuning", "bass-tuning",
+// "bass-five-string-tuning", ...); nullopt for one the app does not know.
+std::optional<Tuning> namedTuning(std::string_view name);
 
 // The tuning the score's TabStaff uses: banjoOpenG() when the text sets `banjo-open-g-tuning`
-// (outside `%` comments and `%{ %}` blocks), else guitar() (also for the E-flat songs: their tab
-// tuning is standard).
+// (outside `%` comments and `%{ %}` blocks), a bass when it sets one and has no other staff but
+// drums, else guitar() (also for the E-flat songs: their tab tuning is standard).
 Tuning tuningOf(std::string_view scoreText);
 
-// The tuning of one staff: `stringTunings = #...` of its \with ("banjo-open-g-tuning" is the banjo
-// tuning, "" or "guitar-tuning" the guitar's; any other name gives guitar() and is reported in
-// TuningAt::unknownName by tuningAt). A staff without an own `stringTunings` takes the banjo when
-// a context-wide `banjo-open-g-tuning` (outside every staff) or one inside the staff's own music
-// (`\set TabStaff.stringTunings = ...`) says so, else the guitar.
+// The tuning of one staff: `stringTunings = #...` of its \with (see namedTuning; "" is the
+// guitar's, any other name gives guitar() and is reported in TuningAt::unknownName by tuningAt). A
+// staff without an own `stringTunings` takes the known one inside its own music
+// (`\set TabStaff.stringTunings = ...`), else a context-wide one (outside every staff), else the
+// guitar.
 struct TuningAt {
     Tuning tuning;
     std::size_t staff = score::noPosition; // index into score::staves(text) of the staff used
-    std::string unknownName;               // a named tuning that is neither banjo nor guitar
+    std::string unknownName;               // a named tuning the app does not know
 };
 
 // The staff `cursor` is in: its tuning. A cursor inside the definition of a variable that staves

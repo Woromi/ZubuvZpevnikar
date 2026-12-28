@@ -964,8 +964,8 @@ public:
                             QStringLiteral("auto"));
             combo_->setItemData(0,
                                 fileInstrument.isEmpty()
-                                    ? tr("The guitar for tablature, the banjo for banjo tuning, "
-                                         "the whistle for tin whistle scores")
+                                    ? tr("The guitar for tablature, the banjo and the bass for "
+                                         "their tunings, the whistle for tin whistle scores")
                                     : tr("The instrument the score file sets for this staff"),
                                 Qt::ToolTipRole);
         }

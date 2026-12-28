@@ -98,6 +98,50 @@ Tuning banjoOpenG() {
     return {{62, 59, 55, 50, 67}, 5};
 }
 
+Tuning bass() {
+    return {{43, 38, 33, 28}};
+}
+
+namespace {
+
+struct NamedTuning {
+    std::string_view name;
+    Tuning tuning;
+};
+
+// The tunings that are not the guitar's.
+const std::vector<NamedTuning>& namedTunings() {
+    static const std::vector<NamedTuning> all = {
+        {"banjo-open-g-tuning", banjoOpenG()},
+        {"bass-tuning", bass()}, // also in "double-bass-tuning", which is the same
+        {"bass-four-string-tuning", bass()},
+        {"bass-drop-d-tuning", {{43, 38, 33, 26}}},
+        {"bass-five-string-tuning", {{43, 38, 33, 28, 23}}},
+        {"bass-six-string-tuning", {{48, 43, 38, 33, 28, 23}}},
+    };
+    return all;
+}
+
+// The first of them that `code` (without comments) mentions.
+std::optional<Tuning> mentionedTuning(std::string_view code) {
+    for (const auto& [name, tuning] : namedTunings())
+        if (code.find(name) != std::string_view::npos)
+            return tuning;
+    return std::nullopt;
+}
+
+} // namespace
+
+std::optional<Tuning> namedTuning(std::string_view name) {
+    if (name == "guitar-tuning")
+        return guitar();
+    if (name == "double-bass-tuning")
+        return bass();
+    const auto& all = namedTunings();
+    const auto it = std::ranges::find(all, name, &NamedTuning::name);
+    return it == all.end() ? std::nullopt : std::optional(it->tuning);
+}
+
 Tuning tuningOf(std::string_view scoreText) {
     // The text without `%` comments and `%{ ... %}` blocks.
     const Scanner scanner{scoreText, Names::Any, {}};
@@ -111,9 +155,15 @@ Tuning tuningOf(std::string_view scoreText) {
             code += scoreText[i++];
         }
     }
-    if (code.find("banjo-open-g-tuning") != std::string::npos)
-        return banjoOpenG();
-    return guitar();
+    const auto mentioned = mentionedTuning(code);
+    if (!mentioned)
+        return guitar();
+    // A bass beside a guitar says nothing about the guitar.
+    const auto staves = score::staves(scoreText);
+    if (mentioned->isBass() &&
+        std::ranges::count_if(staves, [](const score::Staff& staff) { return !staff.drums(); }) > 1)
+        return guitar();
+    return *mentioned;
 }
 
 namespace {
@@ -138,8 +188,6 @@ std::string blankComments(std::string_view text) {
     }
     return code;
 }
-
-constexpr std::string_view banjoName = "banjo-open-g-tuning";
 
 // [begin, end) of the music a variable is defined as: `name = { ... }` at the top level (before
 // the \score), including its braces; nullopt when there is none.
@@ -244,26 +292,26 @@ TuningAt tuningAt(std::string_view text, std::size_t cursor) {
                 blank(definitions[i]->first, definitions[i]->second);
         }
     }
-    const bool global = outside.find(banjoName) != std::string::npos;
+    const auto global = mentionedTuning(outside);
 
     const auto tuningOfStaff = [&](std::size_t i) {
         const score::Staff& staff = all[i];
         TuningAt r{guitar(), i, {}};
         if (!staff.tuning.empty()) {
-            if (staff.tuning == banjoName)
-                r.tuning = banjoOpenG();
-            else if (staff.tuning != "guitar-tuning")
+            if (const auto named = namedTuning(staff.tuning))
+                r.tuning = *named;
+            else
                 r.unknownName = staff.tuning;
             return r;
         }
-        bool banjo = global || code.substr(staff.begin, staff.end - staff.begin).find(banjoName) !=
-                                   std::string::npos;
-        if (definitions[i])
-            banjo = banjo || code.substr(definitions[i]->first,
-                                         definitions[i]->second - definitions[i]->first)
-                                     .find(banjoName) != std::string::npos;
-        if (banjo)
-            r.tuning = banjoOpenG();
+        auto own = mentionedTuning(code.substr(staff.begin, staff.end - staff.begin));
+        if (!own && definitions[i])
+            own = mentionedTuning(
+                code.substr(definitions[i]->first, definitions[i]->second - definitions[i]->first));
+        if (!own)
+            own = global;
+        if (own)
+            r.tuning = *own;
         return r;
     };
 
@@ -277,8 +325,7 @@ TuningAt tuningAt(std::string_view text, std::size_t cursor) {
         if (!definitions[i] || cursor < definitions[i]->first || cursor > definitions[i]->second)
             continue;
         const TuningAt r = tuningOfStaff(i);
-        if (agreed && (agreed->tuning.open != r.tuning.open ||
-                       agreed->tuning.shortString != r.tuning.shortString))
+        if (agreed && agreed->tuning != r.tuning)
             return result;
         if (!agreed)
             agreed = r;

@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include <random>
+#include <set>
 #include <string>
 #include <zub/core/drums.hpp>
 #include <zub/core/drumvoices.hpp>
@@ -12,6 +13,7 @@
 #include <zub/core/midi.hpp>
 #include <zub/core/safety.hpp>
 #include <zub/core/score.hpp>
+#include <zub/core/scoreformat.hpp>
 #include <zub/core/scoreregion.hpp>
 #include <zub/core/scorestaff.hpp>
 #include <zub/core/scoretiming.hpp>
@@ -339,6 +341,96 @@ TEST_CASE("each played note knows its printed copy", "[.integration][score][scor
     std::error_code ec;
     fs::remove_all(work, ec);
 #endif
+}
+
+// Hidden: needs lilypond, as above.
+TEST_CASE("the capo raises the guitar, not the bass", "[.integration][bass][score][midi]") {
+#ifdef _WIN32
+    SKIP("POSIX shell only");
+#else
+    const fs::path includes = fs::path{ZUB_REAL_SONGBOOK_DIR} / "zubuvzpevnik/lilypond";
+    if (!fs::is_directory(includes))
+        SKIP("no package at " << includes);
+    if (std::system("command -v lilypond >/dev/null 2>&1") != 0)
+        SKIP("lilypond is not installed");
+    const fs::path work =
+        fs::temp_directory_path() / ("zub-bass-" + std::to_string(std::random_device{}()));
+    const auto read = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    // The pitches that are played; every note must still be found in the text.
+    const auto pitches = [&](const std::string& text, bool german) {
+        CHECK(zub::safety::lilypondRisks(text).empty());
+        sc::Request request;
+        request.workDir = work;
+        request.inputName = "Band/Bass.ly";
+        request.content = text;
+        request.germanNames = german;
+        request.includeDir = fs::weakly_canonical(includes);
+        request.midi.emplace();
+        request.midi->transpose = 2;
+        const auto cmd = sc::prepare(request);
+        REQUIRE(cmd);
+        std::string line = "cd '" + work.string() + "' && LC_ALL=C timeout 60 lilypond";
+        for (const auto& argument : cmd->arguments)
+            line += " '" + argument + "'";
+        REQUIRE(std::system((line + " >log 2>&1 </dev/null").c_str()) == 0);
+        const std::string copy = read(cmd->scoreCopy), notes = read(cmd->notes),
+                          midi = read(cmd->midi);
+        zub::scoretiming::Source source;
+        source.original = text;
+        source.copy = copy;
+        source.copyFile = cmd->scoreCopy;
+        source.generatedFromLine = cmd->generatedFromLine;
+        source.notes = notes;
+        source.midi = midi;
+        const auto timeline = zub::scoretiming::buildTimeline(source);
+        REQUIRE(timeline);
+        CHECK(timeline->unmapped == 0);
+        std::set<int> found;
+        for (const int pitch : {28, 30, 47, 49, 50, 52})
+            for (int channel = 0; channel < 16; ++channel)
+                if (midi.find(std::string{static_cast<char>(0x90 + channel),
+                                          static_cast<char>(pitch)}) != std::string::npos)
+                    found.insert(pitch);
+        return found;
+    };
+    const std::string head = "\\include \"zubuvzpevnik.ily\"\n";
+    const std::string bass = "\\new TabStaff \\with { stringTunings = #bass-tuning } { e,,1\\4 }";
+    // The guitar's d (50) sounds two higher, the bass's lowest string as it is.
+    CHECK(pitches(head + "\\score { << \\new TabStaff { d1\\4 } " + bass + " >> }\n", false) ==
+          std::set<int>{28, 52});
+    CHECK(pitches(head + "\\score { " + bass + " }\n", true) == std::set<int>{28});
+    std::error_code ec;
+    fs::remove_all(work, ec);
+#endif
+}
+
+TEST_CASE("a staff becomes a bass", "[bass][staves]") {
+    using enum sc::StaffKind;
+    const auto fresh = sc::newScore(sc::NewScoreKind::Bass);
+    CHECK(fresh.text.substr(fresh.cursor).starts_with("r1 |"));
+    CHECK(zub::safety::lilypondRisks(fresh.text).empty());
+    CHECK(sc::format(fresh.text) == fresh.text);
+    const auto changed = sc::changeStaff(sc::newScore(sc::NewScoreKind::Guitar).text, 0, Bass);
+    REQUIRE(changed);
+    CHECK(changed->text == fresh.text);
+    CHECK(changed->cursor == fresh.cursor);
+    CHECK(fb::tuningAt(fresh.text, fresh.cursor).tuning == fb::bass());
+
+    // Played by the electric bass, alone and beside a guitar.
+    CHECK(sc::midiInstrument(fresh.text) == "electric bass (finger)");
+    const std::string both = "\\score { << \\new TabStaff { d1\\4 } \\new TabStaff \\with { "
+                             "stringTunings = #bass-tuning } { e,,1\\4 } >> }";
+    CHECK(sc::midiInstrument(both) == "acoustic guitar (steel)");
+    sc::MidiOptions options;
+    options.transpose = 2;
+    const auto midi = sc::midiScore(both, options);
+    REQUIRE(midi);
+    CHECK(midi->find("midiInstrument = \"electric bass (finger)\"") != std::string::npos);
+    CHECK(midi->find("\\transpose d' c' \\new TabStaff \\with { stringTunings = #bass-tuning") !=
+          std::string::npos);
 }
 
 // Hidden: needs lilypond, as above.

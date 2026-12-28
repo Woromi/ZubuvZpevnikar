@@ -398,7 +398,14 @@ std::optional<Error> firstError(std::string_view log) {
 }
 
 NewScore newScore(NewScoreKind kind) {
-    if (kind == NewScoreKind::Drums) {
+    if (kind != NewScoreKind::Guitar) {
+        const std::string staff =
+            kind == NewScoreKind::Drums
+                ? "  \\new DrumStaff {\n"
+                  "    \\drummode {\n"
+                : "  \\new TabStaff \\with { stringTunings = #bass-tuning } {\n"
+                  "    {\n"
+                  "      \\tabFullNotation\n";
         const std::string head = "\\include \"zubuvzpevnik.ily\"\n"
                                  "\n"
                                  "\\score {\n"
@@ -407,11 +414,10 @@ NewScore newScore(NewScoreKind kind) {
                                  "    \\chordmode {\n"
                                  "      c1 |\n"
                                  "    }\n"
-                                 "  }\n"
-                                 "  \\new DrumStaff {\n"
-                                 "    \\drummode {\n"
-                                 "      ";
-        // One voice: every moment is one chord to click together; splitVoices makes two of it.
+                                 "  }\n" +
+                                 staff + "      ";
+        // Drums in one voice: every moment is one chord to click together; splitVoices makes two of
+        // it.
         return {head + "r1 |\n    }\n  }\n  >>\n}\n", head.size()};
     }
     const std::string before = "\\include \"zubuvzpevnik.ily\"\n"

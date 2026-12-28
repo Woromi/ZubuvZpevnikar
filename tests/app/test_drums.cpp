@@ -250,7 +250,7 @@ TEST_CASE("Score tabs: only a score that goes for good can be closed", "[app][sc
     SongEditor* song = A::editor(w);
 
     // A new score, discarded: the tab and the song's line go.
-    newScore(w, "Drums", 1);
+    newScore(w, "Drums", 2);
     REQUIRE(A::scoreTabs(w).size() == 2);
     CHECK(A::scoreTabs(w)[1].editor->textEdit()->toPlainText().contains("\\new DrumStaff"));
     CHECK(A::scoreTabs(w)[1].drumKit->isVisible());
@@ -687,4 +687,57 @@ TEST_CASE("Parts that do not fit together are named under the score", "[.tools][
         s.window.grab().save(dir + "/mismatch.png");
     }
     CHECK(notice("c1 | g | f | g |", "\\repeat unfold 2 { bd1 | bd | } ").isEmpty());
+}
+
+TEST_CASE("The fretboard is a bass's in a bass staff", "[app][score][bass]") {
+    using Choice = ScoreInputBar::TuningChoice;
+    BandWindow s;
+    MainWindow& w = s.window;
+    newScore(w, "Bass", 1);
+    REQUIRE(A::scoreTabs(w).size() == 2);
+    auto& tab = A::scoreTabs(w)[1];
+    QTest::qWait(300);
+    FretboardWidget* fretboard = tab.fretboard;
+    CHECK(fretboard->isVisible());
+    CHECK(fretboard->tuning() == zub::fretboard::bass());
+    tab.inputBar->pickLength("8");
+    QTest::mouseDClick(fretboard, Qt::LeftButton, Qt::NoModifier, fretboard->cellCenter(4, 3));
+    const auto text = [&] { return tab.editor->textEdit()->toPlainText(); };
+    CHECK(text().contains("g,,8\\4 r1 |"));
+    REQUIRE(A::staves(*A::scorePreview(w)).size() == 1);
+    CHECK(A::staves(*A::scorePreview(w))[0].label == "Staff 1 (bass tab)");
+
+    // To the guitar: its notes are for other strings, so it asks.
+    auto* combo = tab.inputBar->findChild<QComboBox*>("scoreTuning");
+    {
+        auto answer = apptest::answerMessageBoxText("Add a Staff Below");
+        combo->setCurrentIndex(static_cast<int>(Choice::Guitar));
+        REQUIRE(answer.fired());
+    }
+    QTest::qWait(100);
+    CHECK(text().count("\\new TabStaff") == 2);
+    CHECK(fretboard->tuning() == zub::fretboard::guitar());
+    // Bass for the new, empty staff: at once.
+    combo->setCurrentIndex(static_cast<int>(Choice::Bass));
+    QTest::qWait(100);
+    CHECK(text().count("#bass-tuning") == 2);
+    CHECK(fretboard->tuning() == zub::fretboard::bass());
+    // A forced tuning does not change a guitar's staff.
+    combo->setCurrentIndex(static_cast<int>(Choice::Drums));
+    combo->setCurrentIndex(static_cast<int>(Choice::Guitar));
+    const QString before = text();
+    combo->setCurrentIndex(static_cast<int>(Choice::Banjo));
+    CHECK(text() == before);
+    CHECK(fretboard->tuning() == zub::fretboard::banjoOpenG());
+    if (const QString dir = qEnvironmentVariable("ZUB_SCREENSHOT_DIR"); !dir.isEmpty()) {
+        combo->setCurrentIndex(static_cast<int>(Choice::Automatic));
+        QTextCursor c = tab.editor->textEdit()->textCursor();
+        c.setPosition(static_cast<int>(text().indexOf("g,,8")));
+        tab.editor->textEdit()->setTextCursor(c);
+        QTest::qWait(300);
+        fretboard->stage(3, 2);
+        w.grab().save(dir + "/bass.png");
+    }
+    tab.editor->textEdit()->document()->setModified(false);
+    A::editor(w)->textEdit()->document()->setModified(false);
 }

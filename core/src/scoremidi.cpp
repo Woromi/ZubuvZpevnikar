@@ -381,8 +381,14 @@ bool chosenAmp(std::string_view id) {
 std::string applyStaffChoices(std::string_view music, const zub::score::MidiOptions& options) {
     using Sounding = zub::score::MidiOptions::Sounding;
     const auto staves = findStaves(music);
+    // A bass has no capo: midiScore raises all the music, its staff goes back down.
+    const bool raised = options.transpose > 0 && options.transpose <= 12;
+    const auto isBass = [](const zub::score::Staff& staff) {
+        const auto tuning = zub::fretboard::namedTuning(staff.tuning);
+        return tuning && tuning->isBass();
+    };
     if (staves.empty() || (staves.size() == 1 && options.staffInstruments.empty() &&
-                           options.sounding == Sounding::All))
+                           options.sounding == Sounding::All && !(raised && isBass(staves[0]))))
         return std::string(music);
     struct Edit {
         std::size_t begin;
@@ -392,6 +398,12 @@ std::string applyStaffChoices(std::string_view music, const zub::score::MidiOpti
     std::vector<Edit> edits;
     for (std::size_t i = 0; i < staves.size(); ++i) {
         const auto& staff = staves[i];
+        if (raised && isBass(staff))
+            edits.push_back(
+                {staff.begin, staff.begin,
+                 "\\transpose " +
+                     zub::fretboard::pitchName(60 + options.transpose, options.germanNames, false) +
+                     " " + zub::fretboard::pitchName(60, options.germanNames, false) + " "});
         const std::string_view id = i < options.staffInstruments.size()
                                         ? std::string_view(options.staffInstruments[i])
                                         : "";
@@ -401,13 +413,15 @@ std::string applyStaffChoices(std::string_view music, const zub::score::MidiOpti
                            (options.sounding == Sounding::WithoutAmp && amp);
         std::string name = muted || staff.drums() ? std::string() : chosenName(id);
         // "Automatic" in a score with several staves: a tab staff that sets nothing plays the
-        // banjo when its own tuning is the banjo's, else the guitar (the whole-score guess says
-        // banjo for all of them as soon as one staff has the banjo tuning).
+        // banjo or the bass when its own tuning is theirs, else the guitar (the whole-score guess
+        // says banjo for all of them as soon as one staff has the banjo tuning).
         if (name.empty() && !muted && staves.size() >= 2 && staff.type == "TabStaff" &&
             staff.instrument.empty() && chosenName(id).empty())
-            name = staff.tuning.find("banjo") != std::string::npos
-                       ? std::string(zub::midi::findInstrument("banjo")->name)
-                       : std::string(zub::midi::findInstrument("steel")->name);
+            name =
+                zub::midi::findInstrument(staff.tuning.find("banjo") != std::string::npos ? "banjo"
+                                          : isBass(staff)                                 ? "bass"
+                                                                                          : "steel")
+                    ->name;
         std::string with;
         if (!name.empty())
             with += " midiInstrument = \"" + name + "\"";
@@ -480,7 +494,10 @@ std::string midiInstrument(std::string_view scoreText) {
         [](std::size_t, char) { return true; });
     if (whistle)
         return "whistle";
-    return fretboard::tuningOf(scoreText).shortString != 0 ? "banjo" : "acoustic guitar (steel)";
+    const auto tuning = fretboard::tuningOf(scoreText);
+    return tuning.shortString != 0 ? "banjo"
+           : tuning.isBass()       ? std::string(zub::midi::findInstrument("bass")->name)
+                                   : "acoustic guitar (steel)";
 }
 
 std::optional<std::pair<std::size_t, std::size_t>> firstScoreBody(std::string_view text) {

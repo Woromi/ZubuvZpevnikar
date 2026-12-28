@@ -1136,8 +1136,8 @@ void ScoreTabs::showInputName(bool drums) {
             .arg(keyOf(insertStagedAction_)));
 }
 
-// Drums for a staff that has none (or strings for a drum staff) changes the staff: its notes would
-// mean nothing there. Else the box forces what is shown, as long as it stays.
+// Drums or a bass for a staff of something else (or the other way round) changes the staff: its
+// notes would mean nothing there. Else the box forces what is shown, as long as it stays.
 void ScoreTabs::instrumentChosen() {
     using Choice = ScoreInputBar::TuningChoice;
     SongEditor* editor = currentEditor();
@@ -1148,12 +1148,24 @@ void ScoreTabs::instrumentChosen() {
     const Choice choice = inputBar->tuningChoice();
     const std::string text = editor->editorText();
     const auto staff = zub::score::staffAt(text, editor->cursorByteOffset());
-    if (choice == Choice::Automatic || !staff || editor->textEdit()->isReadOnly() ||
-        zub::score::staves(text)[*staff].drums() == (choice == Choice::Drums)) {
+    // Drums and basses are staves of their own kind. A staff without a tab (notes only) takes any
+    // fretboard.
+    bool fits = true;
+    bool wasDrums = false;
+    if (staff) {
+        const auto current = zub::score::staves(text)[*staff];
+        wasDrums = current.drums();
+        const bool wasBass = current.type == "TabStaff" &&
+                             zub::fretboard::tuningAt(text, current.begin).tuning.isBass();
+        fits = wasDrums == (choice == Choice::Drums) &&
+               (current.type != "TabStaff" || wasBass == (choice == Choice::Bass));
+    }
+    if (choice == Choice::Automatic || fits || editor->textEdit()->isReadOnly()) {
         updateFretboard();
         return;
     }
     const auto kind = choice == Choice::Drums   ? zub::score::StaffKind::Drums
+                      : choice == Choice::Bass  ? zub::score::StaffKind::Bass
                       : choice == Choice::Banjo ? zub::score::StaffKind::Banjo
                                                 : zub::score::StaffKind::Guitar;
     inputBar->setAutomatic(); // it follows the new staff
@@ -1162,7 +1174,9 @@ void ScoreTabs::instrumentChosen() {
         QMessageBox box(QMessageBox::Question, tr("Change the Instrument"),
                         choice == Choice::Drums
                             ? tr("This staff has notes, and they cannot become drums.")
-                            : tr("This staff has drums, and they cannot become notes."),
+                        : wasDrums ? tr("This staff has drums, and they cannot become notes.")
+                                   : tr("The notes of this staff are for the strings of another "
+                                        "instrument."),
                         QMessageBox::Cancel, tabs_->window());
         box.setObjectName(QStringLiteral("changeStaffBox"));
         QPushButton* below = box.addButton(tr("Add a Staff Below"), QMessageBox::AcceptRole);
@@ -1221,12 +1235,13 @@ void ScoreTabs::updateFretboard() {
     zub::fretboard::Tuning tuning;
     if (choice == Choice::Guitar)
         tuning = zub::fretboard::guitar();
+    else if (choice == Choice::Bass)
+        tuning = zub::fretboard::bass();
     else if (choice == Choice::Banjo)
         tuning = zub::fretboard::banjoOpenG();
     else
         tuning = zub::fretboard::tuningAt(text, cursor).tuning;
-    if (!drums && (tab.fretboard->tuning().open != tuning.open ||
-                   tab.fretboard->tuning().shortString != tuning.shortString))
+    if (!drums && tab.fretboard->tuning() != tuning)
         tab.replaceTarget.reset(); // a new tuning clears the staging
     tab.fretboard->setTuning(tuning);
     tab.fretboard->setNaming(german, flats);
@@ -1421,6 +1436,9 @@ void ScoreTabs::showStaves(SongEditor* editor, const std::string& name) {
             info.label = toQString(staff.name);
         else if (tab && staff.tuning.find("banjo") != std::string::npos)
             info.label = tr("Staff %1 (banjo tab)").arg(number);
+        else if (const auto tuning = zub::fretboard::namedTuning(staff.tuning);
+                 tab && tuning && tuning->isBass())
+            info.label = tr("Staff %1 (bass tab)").arg(number);
         else if (staff.drums())
             info.label = tr("Staff %1 (drums)").arg(number);
         else if (tab)
@@ -1914,13 +1932,18 @@ void ScoreTabs::soundFret(FretboardWidget* fretboard, int string, int fret) {
         return;
     const SoundTools tools = findSoundTools();
     const bool banjo = fretboard->tuning().shortString != 0;
-    // Frets count from the capo, like the tablature: the note sounds as with the capo on.
+    const bool bass = fretboard->tuning().isBass();
+    // Frets count from the capo, like the tablature: the note sounds as with the capo on. A bass
+    // has none.
     int capo = 0;
-    if (song_)
+    if (song_ && !bass)
         if (const auto meta = zub::parseSong(song_->content()))
             capo = zub::score::songCapo(meta->value("cap"));
-    // The chosen instrument; "automatic" is the banjo for a banjo fretboard, else the steel guitar.
-    int program = banjo ? zub::midi::programBanjo : zub::midi::programSteelGuitar;
+    // The chosen instrument; "automatic" is the banjo or the bass for their fretboards, else the
+    // steel guitar.
+    int program = banjo  ? zub::midi::programBanjo
+                  : bass ? zub::midi::findInstrument("bass")->program
+                         : zub::midi::programSteelGuitar;
     bool amp = false;
     // The staff the cursor is in (else the first tab staff, else the first): its choice, else the
     // instrument the file sets for it.
@@ -2462,6 +2485,7 @@ void ScoreTabs::newScore() {
     auto* instrument = new QComboBox;
     instrument->setObjectName(QStringLiteral("newScoreInstrument"));
     instrument->addItem(tr("Guitar (tablature)"));
+    instrument->addItem(tr("Bass (tablature)"));
     instrument->addItem(tr("Drums"));
     auto* fileLabel = new QLabel;
     fileLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -2509,8 +2533,9 @@ void ScoreTabs::newScore() {
 
     auto* score = new SongEditor(newScorePath(name), repository_, nullptr, SongEditor::Kind::Score);
     const auto skeleton =
-        zub::score::newScore(instrument->currentIndex() == 1 ? zub::score::NewScoreKind::Drums
-                                                             : zub::score::NewScoreKind::Guitar);
+        zub::score::newScore(instrument->currentIndex() == 2   ? zub::score::NewScoreKind::Drums
+                             : instrument->currentIndex() == 1 ? zub::score::NewScoreKind::Bass
+                                                               : zub::score::NewScoreKind::Guitar);
     score->openNew(skeleton.text);
     score->setCursorByteOffset(skeleton.cursor);
 

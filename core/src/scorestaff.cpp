@@ -28,10 +28,11 @@ StaffEdit emptyStaff(StaffKind kind, const std::string& indent) {
     if (kind == StaffKind::Drums)
         head = "\\new DrumStaff {\n" + indent + "  \\drummode {\n" + indent + "    ";
     else
-        head =
-            std::string("\\new TabStaff ") +
-            (kind == StaffKind::Banjo ? "\\with { stringTunings = #banjo-open-g-tuning } " : "") +
-            "{\n" + indent + "  {\n" + indent + "    \\tabFullNotation\n" + indent + "    ";
+        head = std::string("\\new TabStaff ") +
+               (kind == StaffKind::Banjo  ? "\\with { stringTunings = #banjo-open-g-tuning } "
+                : kind == StaffKind::Bass ? "\\with { stringTunings = #bass-tuning } "
+                                          : "") +
+               "{\n" + indent + "  {\n" + indent + "    \\tabFullNotation\n" + indent + "    ";
     return {head + "r1 |\n" + indent + "  }\n" + indent + "}", head.size()};
 }
 

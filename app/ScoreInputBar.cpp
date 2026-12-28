@@ -68,12 +68,13 @@ ScoreInputBar::ScoreInputBar(QWidget* parent)
     tuning_->setObjectName(QStringLiteral("scoreTuning"));
     tuning_->addItem(tr("Automatic"));
     tuning_->addItem(tr("Guitar"));
+    tuning_->addItem(tr("Bass"));
     tuning_->addItem(tr("Banjo (open G)"));
     tuning_->addItem(tr("Drums"));
     tuning_->setToolTip(tr("Automatic follows the staff at the cursor: the drum kit in a drum "
-                           "staff, else the fretboard in the staff's tuning. Drums on another "
-                           "staff (or Guitar, Banjo on a drum staff) changes the staff; Guitar and "
-                           "Banjo force the fretboard's tuning for this score."));
+                           "staff, else the fretboard in the staff's tuning. Choosing drums or "
+                           "a bass for a staff of something else, or the other way round, changes "
+                           "the staff; Guitar and Banjo only force the fretboard's tuning."));
     layout->addWidget(tuning_);
 
     connect(group_, &QButtonGroup::idClicked, this, [this] { onPicked(); });
